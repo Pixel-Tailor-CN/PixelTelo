@@ -44,7 +44,10 @@ kotlin {
 android {
     namespace = packageName
     compileSdk {
-        version = release(libs.versions.android.compileSdk.get().toInt())
+        val sdkParts = libs.versions.android.compileSdk.get().split(".")
+        version = release(sdkParts[0].toInt()) {
+            minorApiLevel = sdkParts.getOrNull(1)?.toInt()
+        }
     }
 
     defaultConfig {
