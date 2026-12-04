@@ -25,17 +25,21 @@ import vip.mystery0.pixel.telo.R
 import vip.mystery0.pixel.telo.data.PhoneNumberNormalizer
 import vip.mystery0.pixel.telo.data.PhoneNumberRuleMatcher
 import vip.mystery0.pixel.telo.data.entity.ResultType
+import vip.mystery0.pixel.telo.data.entity.SpamNumberEntity
+import vip.mystery0.pixel.telo.data.model.CommunityDecision
 import vip.mystery0.pixel.telo.data.model.CommunityStatus
 import vip.mystery0.pixel.telo.data.preferences.CallHandlingPreferences
 import vip.mystery0.pixel.telo.data.preferences.CommunityReportPreferences
 import vip.mystery0.pixel.telo.data.preferences.StrangerCallPolicy
+import vip.mystery0.pixel.telo.data.query.BackendQueryResponse
 import vip.mystery0.pixel.telo.data.query.CommunityQueryEpoch
 import vip.mystery0.pixel.telo.data.query.OFFICIAL_BACKEND_ID
-import vip.mystery0.pixel.telo.data.query.decodeCommunityQueryMetadata
-import vip.mystery0.pixel.telo.data.query.BackendQueryResponse
 import vip.mystery0.pixel.telo.data.query.QueryBackendProvider
 import vip.mystery0.pixel.telo.data.query.QueryBackendSnapshot
+import vip.mystery0.pixel.telo.data.query.QueryBackendType
+import vip.mystery0.pixel.telo.data.query.decodeCommunityQueryMetadata
 import vip.mystery0.pixel.telo.data.remote.PhoneLocationInfo
+import vip.mystery0.pixel.telo.data.remote.QueryCommunityOptions
 import vip.mystery0.pixel.telo.viewmodel.SettingViewModel
 import kotlin.time.Duration.Companion.milliseconds
 
@@ -50,13 +54,17 @@ data class CheckResult(
     /** true 表示用户规则要求强制拦截，不受常规处理策略等全局设置影响。 */
     val forceBlock: Boolean = false,
     val querySource: String? = null,
-    /** 联网结果所属的稳定 Backend ID；纯本地结果或联网失败时为 null。 */
+    /** 联网结果所属的稳定 Backend ID；纯本地结果或联网失败兜底时为 null。 */
     val queryBackendId: String? = null,
     val feedbackToken: String? = null,
-    /** 离线身份资料仅提供名称，Directory 展示不依赖是否拦截。 */
+    /** 身份资料仅提供机构名称，Directory 展示不依赖是否拦截。 */
     val isIdentityProfile: Boolean = false,
     val communityStatus: CommunityStatus = CommunityStatus.UNKNOWN,
+    val communityNormalStatus: CommunityStatus = CommunityStatus.UNKNOWN,
+    val communityDecision: CommunityDecision = CommunityDecision.NONE,
     val communityBlockCandidate: Boolean = false,
+    val providerIsSpam: Boolean = false,
+    val offlineFallbackApplied: Boolean = false,
     val feedbackPhone: String? = null,
     val feedbackTokenExpiresAt: Long? = null,
     val communityEpoch: Long = -1,
@@ -97,7 +105,7 @@ class SpamNumberRepository : KoinComponent {
 
     /**
      * 仅发起联网查询，跳过本地数据库检查。
-     * 用于手动重试联网查询超时的记录。超时限制使用用户设置。
+     * 用于手动重试联网失败或离线兜底记录以补领官方凭据。超时限制使用用户设置（1–10 秒）。
      */
     suspend fun queryNetwork(phoneNumber: String): BackendQueryResponse {
         // 历史记录重试也必须复用统一国际号码语义，并在任何标准化或 Backend 访问前拦截。
@@ -113,58 +121,93 @@ class SpamNumberRepository : KoinComponent {
         }
     }
 
+    /**
+     * 执行 V2 来电识别与拦截决策：
+     * 1. 第一阶段（0ms 本地个人门禁）：通讯录、号码白名单、号码黑名单、显式国际号码豁免与陌生来电模式优先返回。
+     * 2. 第二阶段（查询路由）：
+     *    - 禁用联网查询：仅查询本地 mast.db；
+     *    - 未声明 baseline 能力的旧版/无状态自建服务端：保留本地 mast.db 前置查库，未命中再查自建；
+     *    - 官方服务端或声明 baseline 能力的自建服务端：在线优先请求服务端，同时并行预读本地 mast.db 作为断网、超时或筛查预算耗尽时的兜底。
+     */
     suspend fun checkSpam(
         phoneNumber: String,
         forceNetworkQuery: Boolean = false,
         applyStrangerPolicy: Boolean = true,
+        screeningDeadlineElapsedMs: Long? = null,
     ): CheckResult {
         val startedAt = SystemClock.elapsedRealtime()
         val strangerPolicy = if (applyStrangerPolicy && callHandlingPreferences.strangerEnabled()) {
             callHandlingPreferences.readStrangerPolicy()
         } else null
         val phone = PhoneNumberNormalizer.normalizeForLookup(phoneNumber)
-        val localAttempt = try {
+
+        val gateAttempt = try {
             runLocalStage(LOCAL_LOOKUP_TIMEOUT_MS - (SystemClock.elapsedRealtime() - startedAt)) {
-                checkLocalSpam(phoneNumber, phone, strangerPolicy)
+                checkLocalGates(phoneNumber, strangerPolicy)
             }
         } finally {
             val cost = SystemClock.elapsedRealtime() - startedAt
-            if (cost > 100L) Log.w(TAG, "Local lookup too slow: ${cost}ms")
+            if (cost > 100L) Log.w(TAG, "Local gate lookup too slow: ${cost}ms")
         }
-        val localCost = SystemClock.elapsedRealtime() - startedAt
-        if (localAttempt == null) {
-            Log.w(TAG, "Local lookup timed out: cost=${localCost}ms")
+        var localCost = SystemClock.elapsedRealtime() - startedAt
+        if (gateAttempt == null) {
+            Log.w(TAG, "Local gate lookup timed out: cost=${localCost}ms")
             return CheckResult(false, "", ResultType.LOCAL_TIMEOUT, localCost, 0)
         }
-        localAttempt.value?.let { return it.copy(localCost = localCost) }
+        gateAttempt.value?.let { return it.copy(localCost = localCost) }
 
         val noNetworkQuery = prefs.getBoolean("no_network_query", false)
         if (noNetworkQuery && !forceNetworkQuery) {
-            Log.i(TAG, "Offline query only enabled")
-            return CheckResult(false, "", ResultType.PASS_BUT_NOTIFY, localCost, 0)
+            val offlineStartedAt = SystemClock.elapsedRealtime()
+            val offlineAttempt = runLocalStage(LOCAL_LOOKUP_TIMEOUT_MS - localCost) {
+                lookupAndEvaluateLocalMastDb(phone, offlineFallback = false)
+            }
+            localCost += SystemClock.elapsedRealtime() - offlineStartedAt
+            if (offlineAttempt == null) {
+                return CheckResult(false, "", ResultType.LOCAL_TIMEOUT, localCost, 0)
+            }
+            Log.i(TAG, "Offline query only completed")
+            return offlineAttempt.value?.copy(localCost = localCost)
+                ?: CheckResult(false, "", ResultType.PASS_BUT_NOTIFY, localCost, 0)
         }
 
-        var networkCost: Long
-        var networkAttempt: NetworkAttempt? = null
+        val initialSnapshot = queryBackendProvider.snapshot()
+        val legacySelfHostedPrecheck = !forceNetworkQuery &&
+            initialSnapshot?.type == QueryBackendType.SELF_HOSTED &&
+            !initialSnapshot.serverBaselineSupported
+
+        if (legacySelfHostedPrecheck) {
+            val precheckStartedAt = SystemClock.elapsedRealtime()
+            val precheckAttempt = runLocalStage(LOCAL_LOOKUP_TIMEOUT_MS - localCost) {
+                lookupAndEvaluateLocalMastDb(phone, offlineFallback = false)
+            }
+            localCost += SystemClock.elapsedRealtime() - precheckStartedAt
+            if (precheckAttempt == null) {
+                return CheckResult(false, "", ResultType.LOCAL_TIMEOUT, localCost, 0)
+            }
+            precheckAttempt.value?.let { return it.copy(localCost = localCost) }
+        }
+
         return withContext(Dispatchers.IO) {
+            val parallelFallbackDeferred = if (!legacySelfHostedPrecheck) {
+                localLookupScope.async { lookupLocalSpamSafely(phone) }
+            } else {
+                null
+            }
+            val networkStartedAt = SystemClock.elapsedRealtime()
+            var networkCost = 0L
             val backendResponse = try {
-                val reusedAttempt = if (forceNetworkQuery) {
-                    ReusedNetworkAttempt(
-                        attempt = executeNetworkQuery(
-                            phone = phone,
-                            snapshot = null,
-                            timeoutMs = networkTimeoutMs(),
-                        ),
-                        reused = false,
-                    )
+                val callerBudgetMs = screeningDeadlineElapsedMs?.let { deadline ->
+                    (deadline - SystemClock.elapsedRealtime()).coerceAtLeast(1L)
+                }
+                val reusedAttempt = if (callerBudgetMs != null) {
+                    withTimeout(callerBudgetMs.milliseconds) {
+                        fetchOnlineAttempt(phone, forceNetworkQuery)
+                    }
                 } else {
-                    queryNetworkForCheck(phone)
+                    fetchOnlineAttempt(phone, forceNetworkQuery)
                 }
-                networkAttempt = reusedAttempt.attempt
                 networkCost = reusedAttempt.attempt.costMs
-                if (reusedAttempt.reused) {
-                    Log.d(TAG, "Network query result reused: cost=${networkCost}ms")
-                }
                 reusedAttempt.attempt.result.getOrThrow().also {
                     Log.i(
                         TAG,
@@ -176,28 +219,45 @@ class SpamNumberRepository : KoinComponent {
                     )
                 }
             } catch (exception: TimeoutCancellationException) {
-                networkCost = networkAttempt?.costMs ?: 0L
-                return@withContext buildNetworkFailureResult(
+                if (networkCost == 0L) {
+                    networkCost = SystemClock.elapsedRealtime() - networkStartedAt
+                }
+                return@withContext resolveFallbackOrNetworkFailure(
+                    fallbackDeferred = parallelFallbackDeferred,
                     exception = exception,
                     localCost = localCost,
                     networkCost = networkCost,
                 )
             } catch (exception: CancellationException) {
+                parallelFallbackDeferred?.cancel()
                 throw exception
             } catch (exception: Exception) {
-                networkCost = networkAttempt?.costMs ?: 0L
-                return@withContext buildNetworkFailureResult(
+                if (networkCost == 0L) {
+                    networkCost = SystemClock.elapsedRealtime() - networkStartedAt
+                }
+                return@withContext resolveFallbackOrNetworkFailure(
+                    fallbackDeferred = parallelFallbackDeferred,
                     exception = exception,
                     localCost = localCost,
                     networkCost = networkCost,
                 )
             }
 
+            val fallbackEntity = try {
+                if (parallelFallbackDeferred != null) {
+                    withTimeoutOrNull(30L) { parallelFallbackDeferred.await() }
+                } else {
+                    null
+                }
+            } finally {
+                parallelFallbackDeferred?.cancel()
+            }
+
             // 联网后的归属地/标签规则仍是本地工作，共用剩余本地预算，不能无限等待。
             val postStartedAt = SystemClock.elapsedRealtime()
             val completed = try {
                 runLocalStage(LOCAL_LOOKUP_TIMEOUT_MS - localCost) {
-                    buildNetworkResult(backendResponse, localCost, networkCost)
+                    buildNetworkResult(backendResponse, fallbackEntity, localCost, networkCost)
                 }
             } finally {
                 val cost = SystemClock.elapsedRealtime() - postStartedAt
@@ -211,13 +271,69 @@ class SpamNumberRepository : KoinComponent {
         }
     }
 
-    /** 本地阶段只返回已确定的结果；null 表示门禁均通过，调用方才可考虑联网。 */
-    private suspend fun checkLocalSpam(
-        phoneNumber: String,
+    private suspend fun fetchOnlineAttempt(
         phone: String,
+        forceNetworkQuery: Boolean,
+    ): ReusedNetworkAttempt {
+        return if (forceNetworkQuery) {
+            val options = QueryCommunityOptions(
+                blockSpam = communityPreferences.blockEnabled.value,
+                trustNormal = communityPreferences.trustNormalEnabled.value,
+            )
+            ReusedNetworkAttempt(
+                attempt = executeNetworkQuery(
+                    phone = phone,
+                    snapshot = null,
+                    timeoutMs = networkTimeoutMs(),
+                    communityOptions = options,
+                ),
+                reused = false,
+            )
+        } else {
+            queryNetworkForCheck(phone)
+        }
+    }
+
+    private suspend fun resolveFallbackOrNetworkFailure(
+        fallbackDeferred: Deferred<SpamNumberEntity?>?,
+        exception: Exception,
+        localCost: Long,
+        networkCost: Long,
+    ): CheckResult {
+        if (fallbackDeferred != null) {
+            val fallbackStartedAt = SystemClock.elapsedRealtime()
+            val remainingLocalBudget = (LOCAL_LOOKUP_TIMEOUT_MS - localCost).coerceIn(50L, 500L)
+            val fallbackEntity = try {
+                withTimeoutOrNull(remainingLocalBudget) { fallbackDeferred.await() }
+            } finally {
+                fallbackDeferred.cancel()
+            }
+            if (fallbackEntity != null) {
+                val evalCompleted = runLocalStage((LOCAL_LOOKUP_TIMEOUT_MS - localCost).coerceAtLeast(50L)) {
+                    evaluateLocalSpamEntity(fallbackEntity, offlineFallback = true)
+                }
+                val totalLocalCost = localCost + (SystemClock.elapsedRealtime() - fallbackStartedAt)
+                evalCompleted?.value?.let { fallbackResult ->
+                    Log.i(TAG, "Network query failed, local mast.db fallback applied: networkCost=${networkCost}ms")
+                    return fallbackResult.copy(
+                        localCost = totalLocalCost,
+                        networkCost = networkCost,
+                    )
+                }
+            }
+        }
+        return buildNetworkFailureResult(
+            exception = exception,
+            localCost = localCost,
+            networkCost = networkCost,
+        )
+    }
+
+    /** 第一阶段本地个人门禁：通讯录、号码白名单、号码黑名单、国际号码门禁与陌生来电模式。 */
+    private suspend fun checkLocalGates(
+        phoneNumber: String,
         strangerPolicy: StrangerCallPolicy?,
     ): CheckResult? {
-        // 通讯录、号码白名单、号码黑名单和国际门禁沿用既有顺序。
         val contactPresence = contactRepository.contactPresence(phoneNumber)
         if (contactPresence == ContactPresence.CONTACT) {
             Log.i(TAG, "Contact found, allowing call")
@@ -235,8 +351,15 @@ class SpamNumberRepository : KoinComponent {
         val blackMatch = userListRepository.findBlackListMatch(phoneNumber)
         if (blackMatch != null && (!contactUnknown || blackMatch.forceBlock)) {
             Log.i(TAG, "Black list hit")
-            return CheckResult(true, blackMatch.remark.orEmpty(), ResultType.BLACK_LIST, 0, 0,
-                forceBlock = blackMatch.forceBlock, strangerPolicy = strangerPolicy)
+            return CheckResult(
+                shouldBlock = true,
+                label = blackMatch.remark.orEmpty(),
+                resultType = ResultType.BLACK_LIST,
+                localCost = 0,
+                networkCost = 0,
+                forceBlock = blackMatch.forceBlock,
+                strangerPolicy = strangerPolicy,
+            )
         }
         currentCoroutineContext().ensureActive()
         if (PhoneNumberRuleMatcher.isExplicitInternational(phoneNumber)) {
@@ -249,36 +372,93 @@ class SpamNumberRepository : KoinComponent {
                 return CheckResult(false, context.getString(R.string.call_contact_unknown), ResultType.PASS, 0, 0)
             }
             // 此模式只依赖本地联系人与号码名单，不以骚扰标记或联网成功作为生效条件。
-            return CheckResult(true, context.getString(R.string.call_stranger_rule), ResultType.INTERCEPT, 0, 0,
-                strangerPolicy = strangerPolicy)
+            return CheckResult(
+                shouldBlock = true,
+                label = context.getString(R.string.call_stranger_rule),
+                resultType = ResultType.INTERCEPT,
+                localCost = 0,
+                networkCost = 0,
+                strangerPolicy = strangerPolicy,
+            )
         }
-        val spamNumber = try {
+        return null
+    }
+
+    private suspend fun lookupLocalSpamSafely(phone: String): SpamNumberEntity? {
+        return try {
             syncRepository.lookupSpamNumber(phone)
         } catch (exception: CancellationException) {
             throw exception
         } catch (_: Exception) {
             Log.w(TAG, "Local lookup failed")
             null
-        } ?: return null
+        }
+    }
+
+    private suspend fun lookupAndEvaluateLocalMastDb(
+        phone: String,
+        offlineFallback: Boolean,
+    ): CheckResult? {
+        val spamNumber = lookupLocalSpamSafely(phone) ?: return null
+        return evaluateLocalSpamEntity(spamNumber, offlineFallback)
+    }
+
+    private suspend fun evaluateLocalSpamEntity(
+        spamNumber: SpamNumberEntity,
+        offlineFallback: Boolean,
+    ): CheckResult {
         currentCoroutineContext().ensureActive()
+        val isHubIdentity = spamNumber.source == HUB_IDENTITY_SOURCE
         val tagBlackMatch = userListRepository.findBlackListTagMatch(spamNumber.tag)
         if (tagBlackMatch != null) {
             Log.i(TAG, "Black list tag hit")
-            return CheckResult(true, spamNumber.tag, ResultType.BLACK_LIST, 0, 0,
-                forceBlock = tagBlackMatch.forceBlock)
+            return CheckResult(
+                shouldBlock = true,
+                label = spamNumber.tag,
+                resultType = ResultType.BLACK_LIST,
+                localCost = 0,
+                networkCost = 0,
+                forceBlock = tagBlackMatch.forceBlock,
+                providerIsSpam = !isHubIdentity,
+                offlineFallbackApplied = offlineFallback,
+            )
         }
         currentCoroutineContext().ensureActive()
         val tagWhiteMatch = userListRepository.findWhiteListTagMatch(spamNumber.tag)
         if (tagWhiteMatch != null) {
             Log.i(TAG, "White list tag hit")
-            return CheckResult(false, spamNumber.tag, ResultType.WHITE_LIST, 0, 0)
+            return CheckResult(
+                shouldBlock = false,
+                label = spamNumber.tag,
+                resultType = ResultType.WHITE_LIST,
+                localCost = 0,
+                networkCost = 0,
+                providerIsSpam = !isHubIdentity,
+                offlineFallbackApplied = offlineFallback,
+            )
         }
-        Log.i(TAG, "Local hit")
-        if (spamNumber.source == HUB_IDENTITY_SOURCE) {
-            return CheckResult(false, spamNumber.tag, ResultType.PASS_BUT_NOTIFY, 0, 0,
-                isIdentityProfile = true)
+        Log.i(TAG, if (offlineFallback) "Local fallback hit" else "Local hit")
+        if (isHubIdentity) {
+            return CheckResult(
+                shouldBlock = false,
+                label = spamNumber.tag,
+                resultType = ResultType.PASS_BUT_NOTIFY,
+                localCost = 0,
+                networkCost = 0,
+                isIdentityProfile = true,
+                providerIsSpam = false,
+                offlineFallbackApplied = offlineFallback,
+            )
         }
-        return CheckResult(true, spamNumber.tag, ResultType.INTERCEPT, 0, 0)
+        return CheckResult(
+            shouldBlock = true,
+            label = spamNumber.tag,
+            resultType = ResultType.INTERCEPT,
+            localCost = 0,
+            networkCost = 0,
+            providerIsSpam = true,
+            offlineFallbackApplied = offlineFallback,
+        )
     }
 
     /** 超时只取消独立本地任务，不等待其同步调用结束，也不消费迟到结果。 */
@@ -303,7 +483,7 @@ class SpamNumberRepository : KoinComponent {
     /**
      * 复用同一来电窗口内的联网结果，并合并尚未完成的相同请求。
      *
-     * 缓存键绑定 Backend 激活代次与超时设置，避免 Backend 切换后误用旧结果。
+     * 缓存键绑定 Backend 激活代次、超时设置与社区双向开关，避免配置切换后误用旧结果。
      */
     private suspend fun queryNetworkForCheck(phone: String): ReusedNetworkAttempt {
         val timeoutMs = networkTimeoutMs()
@@ -315,7 +495,23 @@ class SpamNumberRepository : KoinComponent {
                 ),
                 reused = false,
             )
-        val key = currentReuseKey(phone, snapshot, timeoutMs)
+        val official = snapshot.type == QueryBackendType.OFFICIAL
+        val blockSpam = official && communityPreferences.blockEnabled.value
+        val trustNormal = official && communityPreferences.trustNormalEnabled.value
+        val communityOptions = if (official) {
+            QueryCommunityOptions(blockSpam = blockSpam, trustNormal = trustNormal)
+        } else {
+            null
+        }
+        val key = QueryReuseKey(
+            phone = phone,
+            backendId = snapshot.backendId,
+            activationId = snapshot.activationId,
+            timeoutMs = timeoutMs,
+            communityEpoch = if (official) communityEpoch.current() else 0L,
+            blockSpam = blockSpam,
+            trustNormal = trustNormal,
+        )
         val now = SystemClock.elapsedRealtime()
         val lookup = queryReuseMutex.withLock {
             removeExpiredNetworkQueries(now)
@@ -326,11 +522,11 @@ class SpamNumberRepository : KoinComponent {
                 return@withLock ReuseLookup.InFlight(deferred, joined = true)
             }
             if (inFlightNetworkQueries.size >= QUERY_REUSE_MAX_ENTRIES) {
-                return@withLock ReuseLookup.Direct(snapshot, timeoutMs)
+                return@withLock ReuseLookup.Direct(snapshot, timeoutMs, communityOptions)
             }
 
             val deferred = queryReuseScope.async {
-                executeNetworkQuery(phone, snapshot, timeoutMs)
+                executeNetworkQuery(phone, snapshot, timeoutMs, communityOptions)
             }
             inFlightNetworkQueries[key] = deferred
             observeNetworkQuery(key, deferred)
@@ -356,7 +552,12 @@ class SpamNumberRepository : KoinComponent {
             is ReuseLookup.Direct -> {
                 Log.w(TAG, "Network query reuse capacity reached")
                 ReusedNetworkAttempt(
-                    attempt = executeNetworkQuery(phone, lookup.snapshot, lookup.timeoutMs),
+                    attempt = executeNetworkQuery(
+                        phone = phone,
+                        snapshot = lookup.snapshot,
+                        timeoutMs = lookup.timeoutMs,
+                        communityOptions = lookup.communityOptions,
+                    ),
                     reused = false,
                 )
             }
@@ -396,15 +597,16 @@ class SpamNumberRepository : KoinComponent {
         phone: String,
         snapshot: QueryBackendSnapshot?,
         timeoutMs: Long,
+        communityOptions: QueryCommunityOptions?,
     ): NetworkAttempt {
         val startedAt = SystemClock.elapsedRealtime()
         val result = try {
             Result.success(
                 withTimeout(timeoutMs.milliseconds) {
                     if (snapshot == null) {
-                        queryRepository.queryNumber(phone)
+                        queryRepository.queryNumber(phone, communityOptions)
                     } else {
-                        queryRepository.queryNumber(phone, snapshot)
+                        queryRepository.queryNumber(phone, snapshot, communityOptions)
                     }
                 },
             )
@@ -418,20 +620,6 @@ class SpamNumberRepository : KoinComponent {
         return NetworkAttempt(
             result = result,
             costMs = SystemClock.elapsedRealtime() - startedAt,
-        )
-    }
-
-    private fun currentReuseKey(
-        phone: String,
-        snapshot: QueryBackendSnapshot?,
-        timeoutMs: Long,
-    ): QueryReuseKey {
-        return QueryReuseKey(
-            phone = phone,
-            backendId = snapshot?.backendId,
-            activationId = snapshot?.activationId,
-            timeoutMs = timeoutMs,
-            communityEpoch = if (snapshot?.backendId == OFFICIAL_BACKEND_ID) communityEpoch.current() else 0,
         )
     }
 
@@ -460,49 +648,135 @@ class SpamNumberRepository : KoinComponent {
         }
     }
 
-    /** 系统最终展示／处置前再次核对代次，撤回或关闭开关不能留下旧拦截决定。 */
+    /** 系统最终展示／处置前再次核对代次与双向社区开关，撤回或关闭开关不能留下旧社区覆盖结论。 */
     fun currentCommunityResult(result: CheckResult): CheckResult {
         val fresh = communityEpoch.isCurrent(result.communityEpoch, result.communityReceivedAtElapsedMs)
-        val cancelCommunityBlock = result.communityBlockCandidate &&
+        val cancelCommunityBlock = (result.communityBlockCandidate ||
+            result.communityDecision == CommunityDecision.BLOCK_BY_SPAM) &&
             (!fresh || !communityPreferences.blockEnabled.value)
-        return result.copy(
-            communityStatus = if (fresh) result.communityStatus else CommunityStatus.UNKNOWN,
-            shouldBlock = if (cancelCommunityBlock) false else result.shouldBlock,
-            resultType = if (cancelCommunityBlock) ResultType.PASS_BUT_NOTIFY else result.resultType,
-            communityBlockCandidate = result.communityBlockCandidate && !cancelCommunityBlock,
-        )
+        val cancelCommunityNormalAllow = result.communityDecision == CommunityDecision.ALLOW_BY_NORMAL &&
+            (!fresh || !communityPreferences.trustNormalEnabled.value)
+
+        return when {
+            cancelCommunityBlock -> result.copy(
+                communityStatus = if (fresh) result.communityStatus else CommunityStatus.UNKNOWN,
+                communityNormalStatus = if (fresh) result.communityNormalStatus else CommunityStatus.UNKNOWN,
+                communityDecision = CommunityDecision.NONE,
+                communityBlockCandidate = false,
+                shouldBlock = false,
+                resultType = ResultType.PASS_BUT_NOTIFY,
+            )
+
+            cancelCommunityNormalAllow -> result.copy(
+                communityStatus = if (fresh) result.communityStatus else CommunityStatus.UNKNOWN,
+                communityNormalStatus = if (fresh) result.communityNormalStatus else CommunityStatus.UNKNOWN,
+                communityDecision = CommunityDecision.NONE,
+                shouldBlock = true,
+                resultType = ResultType.INTERCEPT,
+            )
+
+            !fresh -> result.copy(
+                communityStatus = CommunityStatus.UNKNOWN,
+                communityNormalStatus = CommunityStatus.UNKNOWN,
+            )
+
+            else -> result
+        }
     }
 
     private suspend fun buildNetworkResult(
         backendResponse: BackendQueryResponse,
+        localFallbackEntity: SpamNumberEntity?,
         localCost: Long,
         networkCost: Long,
     ): CheckResult {
-        val base = buildProviderNetworkResult(backendResponse, localCost, networkCost)
-        val metadata = decodeCommunityQueryMetadata(
-            backendResponse.response, backendResponse.backendId == OFFICIAL_BACKEND_ID,
+        val official = backendResponse.backendId == OFFICIAL_BACKEND_ID
+        val metadata = decodeCommunityQueryMetadata(backendResponse.response, official)
+        val rawProviderSpam = if (official) {
+            metadata.providerIsSpam ?: backendResponse.response.isSpam
+        } else {
+            backendResponse.response.isSpam
+        }
+        val base = buildProviderNetworkResult(
+            backendResponse = backendResponse,
+            localFallbackEntity = localFallbackEntity,
+            rawProviderSpam = rawProviderSpam,
+            localCost = localCost,
+            networkCost = networkCost,
         )
-        val status = if (communityEpoch.isCurrent(
-                backendResponse.communityEpoch, backendResponse.receivedAtElapsedMs,
-            )) metadata.status else CommunityStatus.UNKNOWN
-        val block = status == CommunityStatus.ACTIVE && communityPreferences.blockEnabled.value &&
-            !base.shouldBlock && base.resultType == ResultType.PASS_BUT_NOTIFY
-        return currentCommunityResult(base.copy(
-            communityStatus = status,
-            communityBlockCandidate = block,
-            shouldBlock = base.shouldBlock || block,
-            resultType = if (block) ResultType.INTERCEPT else base.resultType,
-            label = if (status == CommunityStatus.ACTIVE && base.label.isBlank())
-                backendResponse.response.tag else base.label,
-            feedbackPhone = metadata.feedbackPhone,
-            feedbackTokenExpiresAt = metadata.feedbackTokenExpiresAt,
-            communityEpoch = backendResponse.communityEpoch,
-            communityReceivedAtElapsedMs = backendResponse.receivedAtElapsedMs,
-        ))
+        val fresh = communityEpoch.isCurrent(
+            backendResponse.communityEpoch,
+            backendResponse.receivedAtElapsedMs,
+        )
+        val spamStatus = if (fresh) metadata.status else CommunityStatus.UNKNOWN
+        val normalStatus = if (fresh) metadata.normalStatus else CommunityStatus.UNKNOWN
+
+        // 本地归属地/标签黑白名单及 pixel_text_hub 官方机构身份拥有更高优先级，不受社区投票覆盖。
+        if (base.resultType == ResultType.WHITE_LIST ||
+            base.resultType == ResultType.BLACK_LIST ||
+            base.isIdentityProfile
+        ) {
+            return currentCommunityResult(
+                base.copy(
+                    communityStatus = spamStatus,
+                    communityNormalStatus = normalStatus,
+                    communityDecision = CommunityDecision.NONE,
+                    providerIsSpam = rawProviderSpam,
+                    feedbackPhone = metadata.feedbackPhone,
+                    feedbackTokenExpiresAt = metadata.feedbackTokenExpiresAt,
+                    communityEpoch = backendResponse.communityEpoch,
+                    communityReceivedAtElapsedMs = backendResponse.receivedAtElapsedMs,
+                ),
+            )
+        }
+
+        val allowByNormal = official && fresh && rawProviderSpam &&
+            normalStatus == CommunityStatus.ACTIVE &&
+            communityPreferences.trustNormalEnabled.value
+        val blockBySpam = official && fresh && !rawProviderSpam &&
+            spamStatus == CommunityStatus.ACTIVE &&
+            communityPreferences.blockEnabled.value
+        val decision = when {
+            allowByNormal -> CommunityDecision.ALLOW_BY_NORMAL
+            blockBySpam -> CommunityDecision.BLOCK_BY_SPAM
+            else -> CommunityDecision.NONE
+        }
+        val shouldBlock = when (decision) {
+            CommunityDecision.ALLOW_BY_NORMAL -> false
+            CommunityDecision.BLOCK_BY_SPAM -> true
+            CommunityDecision.NONE -> base.shouldBlock
+        }
+        val effectiveLabel = if (
+            (rawProviderSpam || spamStatus == CommunityStatus.ACTIVE || normalStatus == CommunityStatus.ACTIVE) &&
+            base.label.isBlank()
+        ) {
+            backendResponse.response.tag
+        } else {
+            base.label
+        }
+
+        return currentCommunityResult(
+            base.copy(
+                shouldBlock = shouldBlock,
+                resultType = if (shouldBlock) ResultType.INTERCEPT else ResultType.PASS_BUT_NOTIFY,
+                label = effectiveLabel,
+                communityStatus = spamStatus,
+                communityNormalStatus = normalStatus,
+                communityDecision = decision,
+                communityBlockCandidate = decision == CommunityDecision.BLOCK_BY_SPAM,
+                providerIsSpam = rawProviderSpam,
+                feedbackPhone = metadata.feedbackPhone,
+                feedbackTokenExpiresAt = metadata.feedbackTokenExpiresAt,
+                communityEpoch = backendResponse.communityEpoch,
+                communityReceivedAtElapsedMs = backendResponse.receivedAtElapsedMs,
+            ),
+        )
     }
 
     private suspend fun buildProviderNetworkResult(
         backendResponse: BackendQueryResponse,
+        localFallbackEntity: SpamNumberEntity?,
+        rawProviderSpam: Boolean,
         localCost: Long,
         networkCost: Long,
     ): CheckResult {
@@ -524,6 +798,7 @@ class SpamNumberRepository : KoinComponent {
                 querySource = response.source,
                 queryBackendId = backendId,
                 feedbackToken = response.feedbackToken,
+                providerIsSpam = rawProviderSpam,
             )
         }
 
@@ -544,6 +819,7 @@ class SpamNumberRepository : KoinComponent {
                 querySource = response.source,
                 queryBackendId = backendId,
                 feedbackToken = response.feedbackToken,
+                providerIsSpam = rawProviderSpam,
             )
         }
 
@@ -566,11 +842,33 @@ class SpamNumberRepository : KoinComponent {
                 querySource = response.source,
                 queryBackendId = backendId,
                 feedbackToken = response.feedbackToken,
+                providerIsSpam = rawProviderSpam,
             )
         }
 
-        if (response.isSpam) {
-            val tagWhiteMatch = userListRepository.findWhiteListTagMatch(response.tag)
+        if (response.source == HUB_IDENTITY_SOURCE) {
+            return CheckResult(
+                shouldBlock = false,
+                label = response.tag,
+                resultType = ResultType.PASS_BUT_NOTIFY,
+                localCost = localCost,
+                networkCost = networkCost,
+                locationInfo = response.data,
+                locationLookupAttempted = true,
+                querySource = response.source,
+                queryBackendId = backendId,
+                feedbackToken = response.feedbackToken,
+                isIdentityProfile = true,
+                providerIsSpam = false,
+            )
+        }
+
+        if (rawProviderSpam || response.isSpam) {
+            val tagWhiteMatch = if (response.tag.isNotBlank()) {
+                userListRepository.findWhiteListTagMatch(response.tag)
+            } else {
+                null
+            }
             if (tagWhiteMatch != null) {
                 Log.i(TAG, "White list tag hit")
                 return CheckResult(
@@ -584,12 +882,32 @@ class SpamNumberRepository : KoinComponent {
                     querySource = response.source,
                     queryBackendId = backendId,
                     feedbackToken = response.feedbackToken,
+                    providerIsSpam = rawProviderSpam,
                 )
             }
+            if (rawProviderSpam) {
+                return CheckResult(
+                    shouldBlock = true,
+                    label = response.tag,
+                    resultType = ResultType.INTERCEPT,
+                    localCost = localCost,
+                    networkCost = networkCost,
+                    locationInfo = response.data,
+                    locationLookupAttempted = true,
+                    querySource = response.source,
+                    queryBackendId = backendId,
+                    feedbackToken = response.feedbackToken,
+                    providerIsSpam = true,
+                )
+            }
+        }
+
+        // 服务端滚动升级兼容桥接：若在线返回空标签放行，而本地 mast.db 持有 pixel_text_hub 身份资料，保留机构名称展示。
+        if (!response.isSpam && response.tag.isBlank() && localFallbackEntity?.source == HUB_IDENTITY_SOURCE) {
             return CheckResult(
-                shouldBlock = true,
-                label = response.tag,
-                resultType = ResultType.INTERCEPT,
+                shouldBlock = false,
+                label = localFallbackEntity.tag,
+                resultType = ResultType.PASS_BUT_NOTIFY,
                 localCost = localCost,
                 networkCost = networkCost,
                 locationInfo = response.data,
@@ -597,12 +915,14 @@ class SpamNumberRepository : KoinComponent {
                 querySource = response.source,
                 queryBackendId = backendId,
                 feedbackToken = response.feedbackToken,
+                isIdentityProfile = true,
+                providerIsSpam = false,
             )
         }
 
         return CheckResult(
             shouldBlock = false,
-            label = "",
+            label = response.tag.takeIf { it.isNotBlank() }.orEmpty(),
             resultType = ResultType.PASS_BUT_NOTIFY,
             localCost = localCost,
             networkCost = networkCost,
@@ -611,6 +931,7 @@ class SpamNumberRepository : KoinComponent {
             querySource = response.source,
             queryBackendId = backendId,
             feedbackToken = response.feedbackToken,
+            providerIsSpam = false,
         )
     }
 
@@ -673,6 +994,8 @@ class SpamNumberRepository : KoinComponent {
         val activationId: Long?,
         val timeoutMs: Long,
         val communityEpoch: Long,
+        val blockSpam: Boolean,
+        val trustNormal: Boolean,
     )
 
     private data class NetworkAttempt(
@@ -699,6 +1022,7 @@ class SpamNumberRepository : KoinComponent {
         data class Direct(
             val snapshot: QueryBackendSnapshot?,
             val timeoutMs: Long,
+            val communityOptions: QueryCommunityOptions?,
         ) : ReuseLookup
     }
 }

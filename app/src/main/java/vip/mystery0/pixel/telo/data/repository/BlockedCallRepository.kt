@@ -12,8 +12,10 @@ import vip.mystery0.pixel.telo.data.dao.QuerySourceQuality
 import vip.mystery0.pixel.telo.data.entity.BlockedCall
 import vip.mystery0.pixel.telo.data.entity.FeedbackStatus
 import vip.mystery0.pixel.telo.data.entity.ResultType
+import vip.mystery0.pixel.telo.data.model.CommunityDecision
 import vip.mystery0.pixel.telo.data.model.CommunityStatus
 import vip.mystery0.pixel.telo.data.model.ReportTokenState
+import vip.mystery0.pixel.telo.data.model.SubmittedReportKind
 import vip.mystery0.pixel.telo.data.model.toStorageValue
 import vip.mystery0.pixel.telo.data.query.decodeCommunityQueryMetadata
 import vip.mystery0.pixel.telo.data.query.BackendQueryResponse
@@ -61,11 +63,14 @@ class BlockedCallRepository : KoinComponent {
         feedbackTokenExpiresAt: Long? = null,
         communityStatus: CommunityStatus = CommunityStatus.UNKNOWN,
         communityBlockApplied: Boolean = false,
+        communityNormalStatus: CommunityStatus = CommunityStatus.UNKNOWN,
+        communityDecision: CommunityDecision = CommunityDecision.NONE,
+        providerIsSpam: Boolean = false,
+        offlineFallbackApplied: Boolean = false,
     ): Long {
         val backendId = queryBackendId?.takeIf { it.isNotBlank() }
-        val token = feedbackToken?.takeIf {
-            backendId == OFFICIAL_BACKEND_ID && it.isNotBlank()
-        }
+        val official = backendId == OFFICIAL_BACKEND_ID
+        val token = feedbackToken?.takeIf { official && it.isNotBlank() }
         val blockedCall = BlockedCall(
             phoneNumber = phoneNumber,
             blockTime = System.currentTimeMillis(),
@@ -82,9 +87,12 @@ class BlockedCallRepository : KoinComponent {
             feedbackStatus = if (token != null) FeedbackStatus.PENDING else FeedbackStatus.UNAVAILABLE,
             feedbackPhone = feedbackPhone.takeIf { token != null },
             feedbackTokenExpiresAt = feedbackTokenExpiresAt.takeIf { token != null },
-            communityStatus = communityStatus.takeIf { backendId == OFFICIAL_BACKEND_ID }
-                ?.toStorageValue() ?: "unknown",
-            communityBlockApplied = backendId == OFFICIAL_BACKEND_ID && communityBlockApplied,
+            communityStatus = communityStatus.takeIf { official }?.toStorageValue() ?: "unknown",
+            communityBlockApplied = official && communityBlockApplied,
+            communityNormalStatus = communityNormalStatus.takeIf { official }?.toStorageValue() ?: "unknown",
+            communityDecision = communityDecision.takeIf { official }?.toStorageValue() ?: "none",
+            providerIsSpam = providerIsSpam,
+            offlineFallbackApplied = offlineFallbackApplied,
         )
         val id = blockedCallDao.insert(blockedCall)
         // 静默拦截（直接挂断且无任何提醒）需要刷新 Smartspacer 计数；
@@ -112,6 +120,11 @@ class BlockedCallRepository : KoinComponent {
         val feedbackAllowed = result.backendId == OFFICIAL_BACKEND_ID && result.feedbackSupported
         val token = response.feedbackToken?.takeIf { feedbackAllowed && it.isNotBlank() }
         val metadata = decodeCommunityQueryMetadata(response, feedbackAllowed)
+        val rawProviderSpam = if (feedbackAllowed) {
+            metadata.providerIsSpam ?: response.isSpam
+        } else {
+            response.isSpam
+        }
         blockedCallDao.attachQueryMetadata(
             id = call.id, expectedBackendId = call.queryBackendId, expectedToken = call.feedbackToken,
             backendId = result.backendId, source = response.source.takeIf { it.isNotBlank() },
@@ -120,6 +133,9 @@ class BlockedCallRepository : KoinComponent {
             phone = metadata.feedbackPhone, expiresAt = metadata.feedbackTokenExpiresAt,
             province = response.data?.province.cleanLocationPart(),
             city = response.data?.city.cleanLocationPart(),
+            providerIsSpam = rawProviderSpam,
+            communityStatus = if (feedbackAllowed) metadata.status.toStorageValue() else "unknown",
+            communityNormalStatus = if (feedbackAllowed) metadata.normalStatus.toStorageValue() else "unknown",
         )
         return blockedCallDao.findById(call.id) ?: call
     }
@@ -161,9 +177,17 @@ class BlockedCallRepository : KoinComponent {
 
     fun observeById(id: Long): Flow<BlockedCall?> = blockedCallDao.observeById(id)
 
-    suspend fun updateReportTokenState(expected: BlockedCall, state: ReportTokenState): BlockedCall? {
+    suspend fun updateReportTokenState(
+        expected: BlockedCall,
+        state: ReportTokenState,
+        submittedKind: SubmittedReportKind = SubmittedReportKind.NONE,
+    ): BlockedCall? {
         if (expected.queryBackendId == OFFICIAL_BACKEND_ID && !expected.feedbackToken.isNullOrBlank()) {
-            blockedCallDao.updateReportTokenState(expected.feedbackToken, state.toStorageValue())
+            blockedCallDao.updateReportTokenState(
+                token = expected.feedbackToken,
+                state = state.toStorageValue(),
+                submittedKind = submittedKind.toStorageValue(),
+            )
         }
         return blockedCallDao.findById(expected.id)
     }
@@ -200,6 +224,7 @@ private fun BlockedCall.enforceFeedbackOwnership(): BlockedCall {
             feedbackPhone = null,
             feedbackTokenExpiresAt = null,
             reportTokenState = "unknown",
+            reportSubmittedKind = "none",
         )
     }
     return this

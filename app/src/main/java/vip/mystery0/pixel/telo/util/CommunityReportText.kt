@@ -4,6 +4,7 @@ import android.content.Context
 import androidx.annotation.StringRes
 import vip.mystery0.pixel.telo.R
 import vip.mystery0.pixel.telo.data.model.CommunityStatus
+import vip.mystery0.pixel.telo.data.model.CommunityVoteKind
 import vip.mystery0.pixel.telo.data.model.ReportFailure
 import vip.mystery0.pixel.telo.data.model.ReportFailureKind
 
@@ -14,6 +15,8 @@ fun ReportFailure.detailEligibilityText(context: Context): String {
         ReportFailureKind.EXPIRED_TOKEN -> R.string.detail_report_reason_expired
         ReportFailureKind.USED_TOKEN -> R.string.detail_report_reason_used
         ReportFailureKind.DEVICE_BLOCKED -> R.string.detail_report_reason_device
+        ReportFailureKind.TARGET_NOT_SPAM -> R.string.detail_report_reason_not_spam
+        ReportFailureKind.DIRECTION_CONFLICT -> R.string.detail_report_reason_conflict
         ReportFailureKind.INVALID_REQUEST -> R.string.detail_report_reason_request
         ReportFailureKind.NOT_WITHDRAWN -> R.string.detail_report_reason_withdraw
         ReportFailureKind.NOT_FOUND -> R.string.detail_report_reason_missing
@@ -38,6 +41,8 @@ fun ReportFailure.displayText(context: Context): String {
         ReportFailureKind.EXPIRED_TOKEN -> R.string.community_error_expired
         ReportFailureKind.USED_TOKEN -> R.string.community_error_used
         ReportFailureKind.DEVICE_BLOCKED -> R.string.community_error_device_blocked
+        ReportFailureKind.TARGET_NOT_SPAM -> R.string.community_error_target_not_spam
+        ReportFailureKind.DIRECTION_CONFLICT -> R.string.community_error_direction_conflict
         ReportFailureKind.INVALID_REQUEST -> R.string.community_error_request
         ReportFailureKind.NOT_WITHDRAWN -> R.string.community_error_withdraw_first
         ReportFailureKind.NOT_FOUND -> R.string.community_error_missing
@@ -58,4 +63,11 @@ fun CommunityStatus.textRes(): Int = when (this) {
     CommunityStatus.INACTIVE -> R.string.community_inactive
     CommunityStatus.UNAVAILABLE -> R.string.community_unavailable
     CommunityStatus.UNKNOWN -> R.string.community_unknown
+}
+
+@StringRes
+fun CommunityVoteKind.textRes(): Int = when (this) {
+    CommunityVoteKind.SPAM -> R.string.community_vote_kind_spam
+    CommunityVoteKind.NORMAL -> R.string.community_vote_kind_normal
+    CommunityVoteKind.UNKNOWN -> R.string.community_unknown_report
 }

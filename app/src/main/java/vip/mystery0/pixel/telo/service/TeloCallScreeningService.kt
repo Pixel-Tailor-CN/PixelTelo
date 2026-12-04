@@ -40,6 +40,7 @@ class TeloCallScreeningService : CallScreeningService(), KoinComponent {
     companion object {
         private const val TAG = "TeloCallScreeningService"
         private const val SCREENING_RESPONSE_BUDGET_MS = 4_500L
+        private const val SCREENING_FALLBACK_BUFFER_MS = 250L
         private const val LOCAL_LABEL_LOOKUP_TIMEOUT_MS = 100L
         private val recentMarkedCalls = mutableMapOf<String, Long>()
         private val recentStrangerCalls = linkedMapOf<String, Long>()
@@ -75,7 +76,16 @@ class TeloCallScreeningService : CallScreeningService(), KoinComponent {
         pending.queryJob = scope.launch {
             try {
                 val number = pending.phoneNumber ?: return@launch
-                val result = spamNumberRepository.checkSpam(number, applyStrangerPolicy = pending.hasResponseDeadline)
+                val fallbackDeadline = if (pending.hasResponseDeadline) {
+                    pending.deadlineAtElapsedMs - SCREENING_FALLBACK_BUFFER_MS
+                } else {
+                    null
+                }
+                val result = spamNumberRepository.checkSpam(
+                    phoneNumber = number,
+                    applyStrangerPolicy = pending.hasResponseDeadline,
+                    screeningDeadlineElapsedMs = fallbackDeadline,
+                )
                 mainHandler.post { finishCall(pending, result) }
             } catch (exception: CancellationException) {
                 throw exception
@@ -244,6 +254,7 @@ class TeloCallScreeningService : CallScreeningService(), KoinComponent {
             historyType = historyType,
             remark = remark,
             shouldRecord = result.shouldBlock || result.resultType.isQueryFailure() ||
+                result.communityDecision == vip.mystery0.pixel.telo.data.model.CommunityDecision.ALLOW_BY_NORMAL ||
                 prefs.getBoolean(SettingViewModel.KEY_ALWAYS_RECORD, false),
         )
     }
@@ -267,6 +278,10 @@ class TeloCallScreeningService : CallScreeningService(), KoinComponent {
             feedbackTokenExpiresAt = result.feedbackTokenExpiresAt,
             communityStatus = result.communityStatus,
             communityBlockApplied = pending.hasResponseDeadline && decision.rejected && result.communityBlockCandidate,
+            communityNormalStatus = result.communityNormalStatus,
+            communityDecision = result.communityDecision,
+            providerIsSpam = result.providerIsSpam,
+            offlineFallbackApplied = result.offlineFallbackApplied,
         )
         if (!decision.rejected && result.queryBackendId == OFFICIAL_BACKEND_ID &&
             !result.feedbackToken.isNullOrBlank()

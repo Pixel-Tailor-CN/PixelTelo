@@ -56,6 +56,7 @@
     <string name="history_community_unavailable">当时暂不可用</string>
     <string name="history_community_unknown">当时未提供</string>
     <string name="detail_report_submitted">已提交上报</string>
+    <string name="detail_report_normal_submitted">已提交正常标记</string>
     <string name="detail_view_reports">查看上报</string>
     <string name="confirm_blacklist_title">加入黑名单？</string>
     <string name="confirm_whitelist_title">加入白名单？</string>
@@ -71,6 +72,11 @@
     <string name="detail_report_reason_expired">上报凭据已过期</string>
     <string name="detail_report_reason_used">上报凭据已使用</string>
     <string name="detail_report_reason_device">当前设备不能再上报此号码</string>
+    <string name="detail_report_reason_not_spam">仅被识别为骚扰的号码可标记为正常</string>
+    <string name="detail_report_reason_conflict">需先撤回该号码相反方向的社区标记</string>
+    <string name="detail_report_fallback_retry_hint">此记录由本地离线库兜底生成，尚未取得官方凭据；可联网重查补领凭据后再标记为正常或上报。</string>
+    <string name="detail_report_local_retry_hint">此记录由纯离线查询生成，尚未取得官方凭据；可联网重查补领凭据后再标记为正常或上报。</string>
+    <string name="action_retry_online_for_token">联网重查补领凭据</string>
     <string name="detail_report_reason_request">上报信息无效</string>
     <string name="detail_report_reason_withdraw">需先撤回原上报</string>
     <string name="detail_report_reason_missing">记录不存在</string>

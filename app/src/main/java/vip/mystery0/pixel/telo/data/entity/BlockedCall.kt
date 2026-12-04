@@ -40,6 +40,19 @@ data class BlockedCall(
     val communityStatus: String = "unknown",
     @androidx.room.ColumnInfo(defaultValue = "0")
     val communityBlockApplied: Boolean = false,
+    @androidx.room.ColumnInfo(defaultValue = "'unknown'")
+    val communityNormalStatus: String = "unknown",
+    @androidx.room.ColumnInfo(defaultValue = "'none'")
+    val communityDecision: String = "none",
+    /** 服务端原始数据源结论是否为骚扰，用于判断正常纠错投票资格。 */
+    @androidx.room.ColumnInfo(defaultValue = "0")
+    val providerIsSpam: Boolean = false,
+    /** 联网查询失败或筛查预算不足时是否采用了本地 mast.db 并行兜底结果。 */
+    @androidx.room.ColumnInfo(defaultValue = "0")
+    val offlineFallbackApplied: Boolean = false,
+    /** 当前安装对该凭据已提交的社区投票方向（none / spam / normal），不写入备份。 */
+    @androidx.room.ColumnInfo(defaultValue = "'none'")
+    val reportSubmittedKind: String = "none",
 )
 
 /**

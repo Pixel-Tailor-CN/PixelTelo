@@ -3,6 +3,8 @@ package vip.mystery0.pixel.telo.data.query
 import java.io.IOException
 import java.util.UUID
 import java.util.concurrent.atomic.AtomicBoolean
+import vip.mystery0.pixel.telo.data.model.CommunityDecision
+import vip.mystery0.pixel.telo.data.remote.OfficialQueryV3Api
 import vip.mystery0.pixel.telo.data.remote.QueryApi
 import vip.mystery0.pixel.telo.data.remote.QueryResponse
 
@@ -46,6 +48,10 @@ data class QueryBackendSnapshot(
     val type: QueryBackendType,
     val queryApi: QueryApi,
     val feedbackSupported: Boolean,
+    /** 官方 v3 在线优先查询 API；仅官方 Backend 非空，自建固定为 null 并继续使用 v2 [queryApi]。 */
+    val officialQueryV3Api: OfficialQueryV3Api? = null,
+    /** 服务端是否具备离线基线与身份库前置能力；官方恒为 true，自建按 capabilities 中的 baseline 判定。 */
+    val serverBaselineSupported: Boolean = type == QueryBackendType.OFFICIAL,
     val selfHostedIdentity: SelfHostedIdentity? = null,
 ) {
     init {
@@ -58,8 +64,14 @@ data class QueryBackendSnapshot(
                 require(selfHostedIdentity == null) {
                     "Official backend must not have self-hosted identity"
                 }
+                require(officialQueryV3Api != null) {
+                    "Official backend must provide v3 query API"
+                }
                 require(feedbackSupported) {
                     "Official backend must support feedback"
+                }
+                require(serverBaselineSupported) {
+                    "Official backend must support server baseline"
                 }
             }
 
@@ -69,6 +81,9 @@ data class QueryBackendSnapshot(
                 }
                 require(backendId == selfHostedBackendId(identity.instanceId)) {
                     "Self-hosted backend ID must be derived from instance ID"
+                }
+                require(officialQueryV3Api == null) {
+                    "Self-hosted backend must not have official v3 query API"
                 }
                 require(!feedbackSupported) {
                     "Self-hosted backend must not support feedback"
@@ -128,10 +143,25 @@ data class BackendQueryResponse private constructor(
         }
     }
 
-    /** 手动查询同样不能发布撤回前在途响应中的社区增强，原 Provider 结果与 Token 保留。 */
-    fun withCurrentCommunity(epoch: CommunityQueryEpoch): BackendQueryResponse =
-        if (epoch.isCurrent(communityEpoch, receivedAtElapsedMs)) this
-        else copy(response = response.copy(community = null))
+    /** 手动查询同样不能发布撤回前在途响应中的社区增强，并还原原始 Provider 骚扰结论与 Token。 */
+    fun withCurrentCommunity(epoch: CommunityQueryEpoch): BackendQueryResponse {
+        if (epoch.isCurrent(communityEpoch, receivedAtElapsedMs)) return this
+        val metadata = decodeCommunityQueryMetadata(
+            response = response,
+            official = backendSnapshot.type == QueryBackendType.OFFICIAL,
+        )
+        val rawSpam = metadata.providerIsSpam
+        val restored = if (metadata.decision != CommunityDecision.NONE && rawSpam != null) {
+            response.copy(
+                isSpam = rawSpam,
+                confidence = if (rawSpam) maxOf(response.confidence, 100) else 0,
+                community = null,
+            )
+        } else {
+            response.copy(community = null)
+        }
+        return copy(response = restored)
+    }
 
     companion object {
         /**
@@ -146,7 +176,11 @@ data class BackendQueryResponse private constructor(
             receivedAtElapsedMs: Long,
         ): BackendQueryResponse {
             val safeResponse = if (backendSnapshot.feedbackSupported) {
-                response
+                val normalizedToken = response.feedbackToken?.takeIf { it.isNotBlank() }
+                response.copy(
+                    feedbackToken = normalizedToken,
+                    feedbackTokenExpiresAt = if (normalizedToken != null) response.feedbackTokenExpiresAt else null,
+                )
             } else {
                 response.copy(feedbackToken = null, feedbackTokenExpiresAt = null, community = null)
             }

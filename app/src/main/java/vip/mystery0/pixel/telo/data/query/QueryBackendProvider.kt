@@ -11,12 +11,14 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import retrofit2.HttpException
 import vip.mystery0.pixel.telo.BuildConfig
+import vip.mystery0.pixel.telo.data.remote.OfficialQueryV3Api
 import vip.mystery0.pixel.telo.data.remote.QueryApi
 import vip.mystery0.pixel.telo.data.remote.SelfHostedInfoResponse
 import vip.mystery0.pixel.telo.data.repository.SelfHostedConfigRepository
 
 /** 自建服务必须声明的 v2 查询能力。 */
 internal const val SELF_HOSTED_QUERY_CAPABILITY = "query_v2"
+internal const val SELF_HOSTED_BASELINE_CAPABILITY = "baseline"
 
 /** Query Backend 对调用方暴露的运行状态。 */
 sealed interface QueryBackendState {
@@ -69,6 +71,7 @@ enum class SelfHostedErrorCategory {
  */
 class QueryBackendProvider(
     private val officialQueryApi: QueryApi,
+    private val officialQueryV3Api: OfficialQueryV3Api,
     private val configRepository: SelfHostedConfigRepository,
     private val clientFactory: SelfHostedQueryClientFactory,
 ) {
@@ -157,6 +160,7 @@ class QueryBackendProvider(
             activationId = activationId,
             type = QueryBackendType.OFFICIAL,
             queryApi = officialQueryApi,
+            officialQueryV3Api = officialQueryV3Api,
             feedbackSupported = true,
         )
     }
@@ -281,6 +285,7 @@ class QueryBackendProvider(
                 activationId = generation,
                 type = QueryBackendType.SELF_HOSTED,
                 queryApi = runtimeClient.queryApi,
+                serverBaselineSupported = SELF_HOSTED_BASELINE_CAPABILITY in verifiedConfig.capabilities,
                 feedbackSupported = false,
                 selfHostedIdentity = identity,
             )
@@ -490,6 +495,7 @@ class QueryBackendProvider(
                 activationId = generation,
                 type = QueryBackendType.SELF_HOSTED,
                 queryApi = client.queryApi,
+                serverBaselineSupported = SELF_HOSTED_BASELINE_CAPABILITY in config.capabilities,
                 feedbackSupported = false,
                 selfHostedIdentity = identity,
             )

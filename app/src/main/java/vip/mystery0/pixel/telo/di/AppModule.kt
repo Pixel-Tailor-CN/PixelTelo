@@ -22,6 +22,7 @@ import vip.mystery0.pixel.telo.data.MIGRATION_8_9
 import vip.mystery0.pixel.telo.data.MIGRATION_9_10
 import vip.mystery0.pixel.telo.data.MIGRATION_10_11
 import vip.mystery0.pixel.telo.data.remote.OfficialFeedbackApi
+import vip.mystery0.pixel.telo.data.remote.OfficialQueryV3Api
 import vip.mystery0.pixel.telo.data.remote.QueryApi
 import vip.mystery0.pixel.telo.data.remote.SyncApi
 import vip.mystery0.pixel.telo.data.query.QueryBackendProvider
@@ -71,6 +72,7 @@ val appModule = module {
                 MIGRATION_9_10,
                 MIGRATION_10_11,
                 vip.mystery0.pixel.telo.data.MIGRATION_11_12,
+                vip.mystery0.pixel.telo.data.MIGRATION_12_13,
             )
             .build()
     }
@@ -126,6 +128,9 @@ val appModule = module {
     single<QueryApi>(named(OFFICIAL_QUERY)) {
         get<Retrofit>(named(OFFICIAL_QUERY)).create(QueryApi::class.java)
     }
+    single<OfficialQueryV3Api>(named(OFFICIAL_QUERY)) {
+        get<Retrofit>(named(OFFICIAL_QUERY)).create(OfficialQueryV3Api::class.java)
+    }
     single<OfficialFeedbackApi>(named(OFFICIAL_FEEDBACK)) {
         get<Retrofit>(named(OFFICIAL_QUERY)).create(OfficialFeedbackApi::class.java)
     }
@@ -170,6 +175,7 @@ val appModule = module {
     single {
         QueryBackendProvider(
             officialQueryApi = get(named(OFFICIAL_QUERY)),
+            officialQueryV3Api = get(named(OFFICIAL_QUERY)),
             configRepository = get(),
             clientFactory = get(),
         )
@@ -181,6 +187,7 @@ val appModule = module {
             officialFeedbackApi = get(named(OFFICIAL_FEEDBACK)),
             preferences = get(),
             communityEpoch = get(),
+            communityPreferences = get(),
         )
     }
 

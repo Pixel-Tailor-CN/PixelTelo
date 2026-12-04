@@ -101,6 +101,13 @@ class IncomingCallOverlay(
             result.locationInfo,
             result.resultType,
         )
+        val isCommunityNormal = result.communityDecision == vip.mystery0.pixel.telo.data.model.CommunityDecision.ALLOW_BY_NORMAL ||
+            result.communityNormalStatus == CommunityStatus.ACTIVE
+        val communityLabel = when {
+            isCommunityNormal -> appContext.getString(R.string.community_normal_label)
+            result.communityStatus == CommunityStatus.ACTIVE -> appContext.getString(R.string.community_label)
+            else -> null
+        }
         val content = IncomingCallOverlayFormatter.buildContent(
             phoneNumber = phoneNumber,
             locationText = locationText,
@@ -108,8 +115,8 @@ class IncomingCallOverlay(
             sourceLabel = result.label.takeUnless {
                 result.resultType.isQueryFailure()
             },
-            communityLabel = if (result.communityStatus == CommunityStatus.ACTIVE)
-                appContext.getString(R.string.community_label) else null,
+            communityLabel = communityLabel,
+            communityIsNormal = isCommunityNormal,
         ).copy(communityEpoch = result.communityEpoch,
             communityReceivedAtElapsedMs = result.communityReceivedAtElapsedMs)
         val offsetDp = prefs.getInt(
@@ -375,8 +382,11 @@ class IncomingCallOverlay(
                         )
                     }
                     content.communityLabelText?.let { label ->
-                        Text(label, color = MaterialTheme.colorScheme.error,
-                            style = MaterialTheme.typography.labelMedium)
+                        Text(
+                            text = label,
+                            color = if (content.communityIsNormal) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.error,
+                            style = MaterialTheme.typography.labelMedium,
+                        )
                     }
                     content.sourceLabelText?.let { label ->
                         Surface(

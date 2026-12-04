@@ -57,11 +57,7 @@ Token 只发送到与已验证配置完全相同的 scheme、host 和有效端�
   Snapshot 或再次请求官方实时查询。
 * `QueryRepository.queryNumber()` 一次读取 Snapshot 和该 Backend 专属 source 配置，只发送用户启用且
   最近已知可用的 source；实时来电查询不会临时刷新 source 清单。
-* 确认存在于系统通讯录的号码最优先放行，跳过所有用户名单（包括强制黑名单）、离线库和自动联网查询。
-  其余号码仍优先匹配离线库，命中后直接返回，不追加联网查询。号码及标签黑白名单保持原有优先级；
-  未命中名单规则时，`source == "pixel_text_hub"` 视为机构身份资料，保留 `tag` 名称并返回
-  `shouldBlock = false`、`PASS_BUT_NOTIFY` 和 `isIdentityProfile = true`，其他来源仍返回拦截。
-  `isIdentityProfile` 仅用于允许 Directory 展示放行资料，不改变数据库结构或 Service 名单策略。
+* 确认存在于系统通讯录的号码最优先放行，其后依次执行号码白名单、号码黑名单、明确国际号码门禁与陌生来电模式。门禁通过后按查询模式分流：禁用联网时仅查本地 `mast.db`；未声明 `baseline` capability 的自建 Backend 先查本地 `mast.db` 再查自建；官方 Backend 或声明 `baseline` 的自建 Backend 采用**在线优先请求 + 本地 `mast.db` 并行预读兜底**（断网、超时、服务端错误或来电筛查接近 4.5 秒预算上限时无缝采用本地兜底结果）。`source == "pixel_text_hub"` 始终视为机构身份资料（`shouldBlock = false, PASS_BUT_NOTIFY, isIdentityProfile = true`），优先于社区覆盖但服从本地黑名单规则。
 * `SpamNumberRepository` 继续负责黑白名单、本地离线库和最终拦截决策。联网查询沿用用户配置并夹紧到
   1 至 10 秒的超时；所有联网失败统一放行。`NetworkFailureClassifier` 优先按稳定错误码区分参数错误、
   上游限流/超时/不可用、反馈凭据签发失败、内部异常；未知或缺失错误码按 HTTP 状态兜底，另外区分
@@ -101,10 +97,9 @@ Token 只发送到与已验证配置完全相同的 scheme、host 和有效端�
   不污染 Token 消费状态、不触发自动重试、不阻止其他管理操作；来电决策链路不因作废管理契约而改变。
 * `ReportDeviceIdentityStore` 在 `noBackupFilesDir` 用 AtomicFile 保存 32 字节随机身份，请求编码为无 padding base64url。
   管理请求与重建互斥，损坏返回显式错误，重建需要确认。ID 不进入 UI、备份、日志或 SavedState。
-* AppDatabase v12 增加独立 `reportTokenState`、凭据号码／到期信息与历史 `communityStatus`、`communityBlockApplied`。
-  上报用途与 `FeedbackStatus` 分离；Token 条件更新不会覆盖新凭据、备注或历史快照。手动重查只局部回写查询元数据。
-* 查询可选扩展以 JsonElement 独立容错；自建的 community、expiry 和 Token 在 Backend 边界全部清除。
-  社区状态不参与标签规则；`CommunityReportPreferences` 是默认关闭的社区拦截开关唯一来源。
+* AppDatabase v12–v13 保存独立 `reportTokenState`、`reportSubmittedKind`、凭据号码／到期信息与历史快照（`communityStatus`、`communityBlockApplied`、`communityNormalStatus`、`communityDecision`、`providerIsSpam`、`offlineFallbackApplied`）。上报用途与 `FeedbackStatus` 分离；手动重查局部回写查询元数据与原始 `providerIsSpam` 而不覆盖历史来电处置事实。
+* 查询可选扩展以 JsonElement 独立容错；自建的 community、expiry、Token 与请求侧 `community_options` 在 Backend 边界严格隔离。`CommunityReportPreferences` 统一维护默认关闭的“拦截社区标记号码”与“信任社区正常标记”两个开关，并纳入官方查询复用键与 `CommunityQueryEpoch` 代次校验。
+* 手动备份 v8 只导出社区双向历史与离线兜底展示快照，不导出身份、Token、feedbackPhone、到期信息或用途状态，恢复不填充实时缓存。
 * `CommunityQueryEpoch` 和接收时单调时间保护共享、Direct、force、手动查询及最终展示，增强有效期最多 60 秒。
   原始查询复用不缓存最终拦截决定。提交／撤回已发送时即使取消或响应丢失，也保守推进代次并移除官方复用，
   不取消原 Provider 查询、不影响自建复用；随后只请求 Directory 刷新，不承诺系统立即刷新。

@@ -145,6 +145,8 @@ class SettingViewModel : ViewModel(), KoinComponent {
     private val communityPreferences: vip.mystery0.pixel.telo.data.preferences.CommunityReportPreferences by inject()
     val blockCommunityReports: StateFlow<Boolean> get() = communityPreferences.blockEnabled
     fun updateBlockCommunityReports(enabled: Boolean) = communityPreferences.setBlockEnabled(enabled)
+    val trustCommunityNormal: StateFlow<Boolean> get() = communityPreferences.trustNormalEnabled
+    fun updateTrustCommunityNormal(enabled: Boolean) = communityPreferences.setTrustNormalEnabled(enabled)
     private val context: Context by inject()
 
     // Backup / Restore State
@@ -684,6 +686,10 @@ class SettingViewModel : ViewModel(), KoinComponent {
                     feedbackTokenExpiresAt = result.feedbackTokenExpiresAt,
                     communityStatus = result.communityStatus,
                     communityBlockApplied = false,
+                    communityNormalStatus = result.communityNormalStatus,
+                    communityDecision = result.communityDecision,
+                    providerIsSpam = result.providerIsSpam,
+                    offlineFallbackApplied = result.offlineFallbackApplied,
                 )
                 testSaving = false
                 hideTestDialog()

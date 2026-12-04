@@ -316,6 +316,9 @@ class HomeViewModel() : ViewModel(), KoinComponent {
             try {
                 // 立即写回可信 Backend 归属、source 与反馈 token，避免用户关闭对话框后丢失凭证
                 val updated = repository.attachQueryResult(call, backendResponse)
+                if (quickAddCall?.id == updated.id) {
+                    quickAddCall = updated
+                }
                 val response = backendResponse.withCurrentCommunity(communityEpoch).response
                 _retryQueryState.value = RetryQueryState.Success(updated, response)
             } catch (exception: CancellationException) {

@@ -36,6 +36,8 @@ internal fun classifyReportHttpFailure(exception: HttpException, mutation: Boole
             else ReportFailureKind.INVALID_RESPONSE
         409 -> when (code) {
             "REPORT_TOKEN_ALREADY_USED" -> ReportFailureKind.USED_TOKEN
+            "REPORT_TARGET_NOT_SPAM" -> ReportFailureKind.TARGET_NOT_SPAM
+            "REPORT_DIRECTION_CONFLICT" -> ReportFailureKind.DIRECTION_CONFLICT
             "REPORT_NOT_WITHDRAWN" -> ReportFailureKind.NOT_WITHDRAWN
             else -> ReportFailureKind.INVALID_RESPONSE
         }

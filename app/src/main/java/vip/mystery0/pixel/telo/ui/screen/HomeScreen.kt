@@ -353,10 +353,15 @@ fun HomeScreen(
                             Text(stringResource(if (resp.isSpam) R.string.label_is_spam_yes else R.string.label_is_spam_no))
                             if (resp.isSpam) Text("${stringResource(R.string.label_tag)}${resp.tag}")
                             Text("${stringResource(R.string.label_source)}${resp.source}")
-                            val community = decodeCommunityQueryMetadata(resp, state.call.queryBackendId == "official").status
+                            val meta = decodeCommunityQueryMetadata(resp, state.call.queryBackendId == "official")
+                            val community = meta.status
                             if (community != CommunityStatus.UNKNOWN) {
                                 Text(stringResource(R.string.community_query_snapshot,
                                     stringResource(R.string.community_status_prefixed, stringResource(community.textRes()))))
+                            }
+                            if (meta.normalStatus == CommunityStatus.ACTIVE) {
+                                Text(stringResource(R.string.community_query_snapshot,
+                                    stringResource(R.string.community_normal_status_prefixed, stringResource(meta.normalStatus.textRes()))))
                             }
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
@@ -542,7 +547,10 @@ fun HomeScreen(
                         )
                     },
                     reportingAction = {
-                        CommunityReportAction(state = reportState, onSubmit = callReportViewModel::submit)
+                        CommunityReportAction(
+                            state = reportState,
+                            onSubmit = { kind -> callReportViewModel.submit(kind) },
+                        )
                     },
                     reporting = {
                         CommunityReportSection(
@@ -551,6 +559,7 @@ fun HomeScreen(
                                 viewModel.closeQuickAdd()
                                 onNavigateToMyReports()
                             },
+                            onRetryForToken = { viewModel.retryNetworkQuery(call) },
                         )
                     },
                     recordActions = {

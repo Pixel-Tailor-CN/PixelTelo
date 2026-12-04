@@ -109,10 +109,13 @@ interface BlockedCallDao {
     fun observeById(id: Long): Flow<BlockedCall?>
 
     /** 同一复用 Token 的用途状态一起更新，但不覆盖新 Token 或原质量反馈。 */
-    @Query("UPDATE blocked_calls SET reportTokenState = :state WHERE queryBackendId = 'official' AND feedbackToken = :token")
-    suspend fun updateReportTokenState(token: String, state: String): Int
+    @Query(
+        "UPDATE blocked_calls SET reportTokenState = :state, reportSubmittedKind = :submittedKind " +
+            "WHERE queryBackendId = 'official' AND feedbackToken = :token"
+    )
+    suspend fun updateReportTokenState(token: String, state: String, submittedKind: String): Int
 
-    @Query("UPDATE blocked_calls SET reportTokenState = 'unknown'")
+    @Query("UPDATE blocked_calls SET reportTokenState = 'unknown', reportSubmittedKind = 'none'")
     suspend fun clearReportTokenStates()
 
     @Query("UPDATE blocked_calls SET remark = :remark, label = :label WHERE id = :id")
@@ -123,10 +126,16 @@ interface BlockedCallDao {
         UPDATE blocked_calls SET
             province = COALESCE(:province, province), city = COALESCE(:city, city),
             querySource = :source,
+            providerIsSpam = :providerIsSpam,
+            communityStatus = CASE WHEN communityStatus = 'unknown' THEN :communityStatus ELSE communityStatus END,
+            communityNormalStatus = CASE WHEN communityNormalStatus = 'unknown'
+                THEN :communityNormalStatus ELSE communityNormalStatus END,
             feedbackStatus = CASE WHEN feedbackToken IS :token AND queryBackendId IS :backendId
                 THEN feedbackStatus ELSE :feedbackStatus END,
             reportTokenState = CASE WHEN feedbackToken IS :token AND queryBackendId IS :backendId
                 THEN reportTokenState ELSE 'unknown' END,
+            reportSubmittedKind = CASE WHEN feedbackToken IS :token AND queryBackendId IS :backendId
+                THEN reportSubmittedKind ELSE 'none' END,
             queryBackendId = :backendId, feedbackToken = :token,
             feedbackPhone = :phone, feedbackTokenExpiresAt = :expiresAt
         WHERE id = :id AND queryBackendId IS :expectedBackendId AND feedbackToken IS :expectedToken
@@ -135,6 +144,7 @@ interface BlockedCallDao {
         id: Long, expectedBackendId: String?, expectedToken: String?,
         backendId: String, source: String?, token: String?, feedbackStatus: String,
         phone: String?, expiresAt: Long?, province: String?, city: String?,
+        providerIsSpam: Boolean, communityStatus: String, communityNormalStatus: String,
     ): Int
 
     @Delete

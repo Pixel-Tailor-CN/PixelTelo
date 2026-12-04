@@ -2,7 +2,10 @@
 <resources>
     <string name="community_my_reports">我的上报</string>
     <string name="community_report_spam">上报骚扰</string>
+    <string name="community_report_normal">标记为正常</string>
+    <string name="community_report_normal_retry">重试正常标记</string>
     <string name="community_report_confirm">将此号码和当前安装标识发送至官方服务，表示你认为它是骚扰电话。不上传通讯录或录音，也不会自动加入个人黑名单。</string>
+    <string name="community_report_normal_confirm">将此号码和当前安装标识发送至官方服务，表示你认为该号码被误标、实际为正常来电。不上传通讯录或录音；如需在本机立即放行该号码，请将其加入个人白名单。</string>
     <string name="community_report_pending">正在提交…</string>
     <string name="community_report_retry">重试上报</string>
     <string name="community_report_checking">正在检查上报资格…</string>
@@ -26,16 +29,26 @@
     <string name="community_unknown_hint">无法确认当前状态，下拉可刷新</string>
     <string name="community_status_prefixed">社区标记：%1$s</string>
     <string name="community_status_inline">社区标记 · %1$s</string>
+    <string name="community_normal_status_prefixed">社区正常标记：%1$s</string>
+    <string name="community_normal_status_inline">社区正常标记 · %1$s</string>
+    <string name="community_vote_kind_spam">骚扰上报</string>
+    <string name="community_vote_kind_normal">正常标记</string>
+    <string name="community_vote_kind_inline">投票类型 · %1$s</string>
     <string name="community_active">已生效</string>
     <string name="community_inactive">未生效</string>
     <string name="community_unavailable">暂不可用</string>
     <string name="community_unknown">未提供</string>
     <string name="community_label">社区骚扰提示</string>
+    <string name="community_normal_label">社区正常提示</string>
     <string name="community_query_snapshot">本次查询快照：%1$s</string>
     <string name="community_block_applied">当时因社区标记拦截</string>
+    <string name="community_normal_allow_applied">当时因信任社区正常标记放行</string>
     <string name="community_block_setting">拦截社区标记号码</string>
     <string name="community_block_summary">社区标记默认仅提示；仅官方查询支持，仍遵循常规处理策略和名单规则。</string>
     <string name="community_block_disabled_summary">需开启联网查询并使用官方服务；仍遵循常规处理策略和名单规则。</string>
+    <string name="community_trust_normal_setting">信任社区正常标记</string>
+    <string name="community_trust_normal_summary">默认关闭；开启后在官方联网查询中，达到社区正常纠错阈值的误标号码将改为放行，本地黑名单规则仍优先。</string>
+    <string name="community_trust_normal_disabled_summary">需开启联网查询并使用官方服务；本地黑白名单规则仍优先。</string>
     <string name="community_backup_notice">系统备份及设备迁移不包含通话记录、名单和本地标签，请使用本页手动备份。手动备份包含社区历史展示，不包含上报身份或反馈凭据。</string>
     <string name="community_reset_identity">建立新上报身份</string>
     <string name="community_reset_confirm">当前身份无法使用。建立新身份后无法再查询、撤回或删除旧身份的上报，且不能恢复。是否继续？</string>
@@ -44,6 +57,8 @@
     <string name="community_error_used">此凭据已用于上报，请到“我的上报”查看；质量反馈不受影响。</string>
     <string name="community_error_request">请求不可用，请刷新后重试。</string>
     <string name="community_error_device_blocked">当前设备已被禁止再次上报此号码，更换上报凭据或删除历史也不能解除限制。此限制不影响上报其他号码，重试不能解除。</string>
+    <string name="community_error_target_not_spam">仅被数据源或已生效社区标记判为骚扰的号码可提交正常标记。</string>
+    <string name="community_error_direction_conflict">当前安装已对该号码持有相反方向的有效标记，请先在“我的上报”中撤回后再提交。</string>
     <string name="community_error_withdraw_first">只有已撤回的上报才能删除历史，作废本身不授予删除权限，请刷新核实。</string>
     <string name="community_error_missing">记录已不存在，请刷新。</string>
     <plurals name="community_error_limited">

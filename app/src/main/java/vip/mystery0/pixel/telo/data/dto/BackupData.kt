@@ -4,7 +4,7 @@ import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 
 /** 当前备份格式版本。新导出必须显式写入该值，不能依赖 data class 缺省。 */
-const val CURRENT_BACKUP_VERSION = 7
+const val CURRENT_BACKUP_VERSION = 8
 
 /**
  * 备份文件根结构，序列化为 ZIP 内的 backup.json。
@@ -44,6 +44,9 @@ data class BlockedCallDto(
     val city: String? = null,
     @SerialName("community_status") val communityStatus: String = "unknown",
     @SerialName("community_block_applied") val communityBlockApplied: Boolean = false,
+    @SerialName("community_normal_status") val communityNormalStatus: String = "unknown",
+    @SerialName("community_decision") val communityDecision: String = "none",
+    @SerialName("offline_fallback_applied") val offlineFallbackApplied: Boolean = false,
 )
 
 /**

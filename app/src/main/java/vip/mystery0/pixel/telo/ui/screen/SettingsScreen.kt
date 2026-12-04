@@ -750,6 +750,10 @@ fun SettingsScreen(
                                 Text(stringResource(R.string.community_query_snapshot,
                                     stringResource(R.string.community_status_prefixed, stringResource(result.communityStatus.textRes()))))
                             }
+                            if (result.communityNormalStatus == CommunityStatus.ACTIVE) {
+                                Text(stringResource(R.string.community_query_snapshot,
+                                    stringResource(R.string.community_normal_status_prefixed, stringResource(result.communityNormalStatus.textRes()))))
+                            }
                             val failureSummary = result.resultType.queryFailureSummaryRes()
                             if (failureSummary != null) {
                                 Text(stringResource(R.string.label_result_type) + stringResource(failureSummary))

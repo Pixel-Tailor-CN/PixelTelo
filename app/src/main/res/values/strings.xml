@@ -51,6 +51,7 @@
     <string name="history_community_unavailable">Unavailable at the time</string>
     <string name="history_community_unknown">Not provided at the time</string>
     <string name="detail_report_submitted">Report submitted</string>
+    <string name="detail_report_normal_submitted">Normal vote submitted</string>
     <string name="detail_view_reports">View reports</string>
     <string name="confirm_blacklist_title">Add to blacklist?</string>
     <string name="confirm_whitelist_title">Add to whitelist?</string>
@@ -66,6 +67,11 @@
     <string name="detail_report_reason_expired">Reporting credential expired</string>
     <string name="detail_report_reason_used">Reporting credential already used</string>
     <string name="detail_report_reason_device">This device cannot report this number again</string>
+    <string name="detail_report_reason_not_spam">Only numbers marked as spam can be voted as normal</string>
+    <string name="detail_report_reason_conflict">Withdraw the opposite active vote first</string>
+    <string name="detail_report_fallback_retry_hint">Matched via local offline fallback while online query was unavailable. Retry online query to acquire an official credential before marking as normal or reporting.</string>
+    <string name="detail_report_local_retry_hint">Matched offline without an official credential. Retry online query to acquire an official credential before marking as normal or reporting.</string>
+    <string name="action_retry_online_for_token">Retry online query</string>
     <string name="detail_report_reason_request">Invalid reporting information</string>
     <string name="detail_report_reason_withdraw">Withdraw the existing report first</string>
     <string name="detail_report_reason_missing">Record not found</string>

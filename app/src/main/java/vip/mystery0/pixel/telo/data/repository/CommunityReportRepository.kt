@@ -18,11 +18,12 @@ import vip.mystery0.pixel.telo.data.PhoneNumberNormalizer
 import vip.mystery0.pixel.telo.data.ReportDeviceIdentityStore
 import vip.mystery0.pixel.telo.data.ReportIdentityUnavailableException
 import vip.mystery0.pixel.telo.data.entity.BlockedCall
+import vip.mystery0.pixel.telo.data.entity.ResultType
 import vip.mystery0.pixel.telo.data.model.*
 import vip.mystery0.pixel.telo.data.query.OFFICIAL_BACKEND_ID
 import vip.mystery0.pixel.telo.data.remote.*
 
-/** 官方上报及设备管理的单一入口，设备 ID 不进入 ViewModel 或 SavedState。 */
+/** 官方上报、误报正常纠错及设备管理的单一入口，设备 ID 不进入 ViewModel 或 SavedState。 */
 class CommunityReportRepository(
     private val api: OfficialCommunityReportApi,
     private val identityStore: ReportDeviceIdentityStore,
@@ -35,34 +36,54 @@ class CommunityReportRepository(
     private val _busy = MutableStateFlow(false)
     val busy = _busy.asStateFlow()
 
-    suspend fun submit(callId: Long): ReportResult<CommunitySubmission> = operation("submit", true) { id ->
-        val call = calls.findById(callId) ?: fail(ReportFailureKind.NOT_FOUND)
-        reportEligibility(call)?.let { throw ReportOperationException(it) }
-        val token = call.feedbackToken ?: fail(ReportFailureKind.INVALID_TOKEN)
-        var dispatched = false
-        try {
-            dispatched = true
-            val response = api.submit(ReportSubmitRequest(id, token))
-            val report = response.report.toModel(mutation = true)
-            val expectedPhone = call.feedbackPhone ?: PhoneNumberNormalizer.normalizeForLookup(call.phoneNumber)
-            if (report.phone != expectedPhone || report.status != CommunityReportStatus.ACTIVE) {
-                fail(ReportFailureKind.INVALID_RESPONSE, true)
+    suspend fun submit(callId: Long): ReportResult<CommunitySubmission> =
+        submitVote(callId, CommunityVoteKind.SPAM)
+
+    suspend fun submitNormal(callId: Long): ReportResult<CommunitySubmission> =
+        submitVote(callId, CommunityVoteKind.NORMAL)
+
+    private suspend fun submitVote(
+        callId: Long,
+        voteKind: CommunityVoteKind,
+    ): ReportResult<CommunitySubmission> {
+        val opName = if (voteKind == CommunityVoteKind.NORMAL) "submit_normal" else "submit"
+        return operation(opName, true) { id ->
+            val call = calls.findById(callId) ?: fail(ReportFailureKind.NOT_FOUND)
+            reportEligibility(call)?.let { throw ReportOperationException(it) }
+            if (voteKind == CommunityVoteKind.NORMAL && !normalVoteEligible(call)) {
+                fail(ReportFailureKind.TARGET_NOT_SPAM)
             }
-            saveTokenState(call, ReportTokenState.ACCEPTED)
-            CommunitySubmission(report, response.created)
-        } catch (e: HttpException) {
-            val reason = classifyReportHttpFailure(e, true)
-            val state = when (reason.kind) {
-                ReportFailureKind.INVALID_TOKEN -> ReportTokenState.INVALID
-                ReportFailureKind.EXPIRED_TOKEN -> ReportTokenState.EXPIRED
-                ReportFailureKind.USED_TOKEN -> ReportTokenState.USED
-                else -> null
+            val token = call.feedbackToken ?: fail(ReportFailureKind.INVALID_TOKEN)
+            var dispatched = false
+            try {
+                dispatched = true
+                val response = api.submit(ReportSubmitRequest(id, token, voteKind.storageValue))
+                val report = response.report.toModel(mutation = true)
+                val expectedPhone = call.feedbackPhone ?: PhoneNumberNormalizer.normalizeForLookup(call.phoneNumber)
+                if (report.phone != expectedPhone || report.status != CommunityReportStatus.ACTIVE) {
+                    fail(ReportFailureKind.INVALID_RESPONSE, true)
+                }
+                val submitted = if (voteKind == CommunityVoteKind.NORMAL) {
+                    SubmittedReportKind.NORMAL
+                } else {
+                    SubmittedReportKind.SPAM
+                }
+                saveTokenState(call, ReportTokenState.ACCEPTED, submitted)
+                CommunitySubmission(report, response.created)
+            } catch (e: HttpException) {
+                val reason = classifyReportHttpFailure(e, true)
+                val state = when (reason.kind) {
+                    ReportFailureKind.INVALID_TOKEN -> ReportTokenState.INVALID
+                    ReportFailureKind.EXPIRED_TOKEN -> ReportTokenState.EXPIRED
+                    ReportFailureKind.USED_TOKEN -> ReportTokenState.USED
+                    else -> null
+                }
+                if (state != null) saveTokenState(call, state, SubmittedReportKind.NONE)
+                throw ReportOperationException(reason)
+            } finally {
+                // 响应丢失／取消也可能已经落库，保守失效本地增强而不声称云端成功。
+                if (dispatched) invalidateAfterMutation()
             }
-            if (state != null) saveTokenState(call, state)
-            throw ReportOperationException(reason)
-        } finally {
-            // 响应丢失／取消也可能已经落库，保守失效本地增强而不声称云端成功。
-            if (dispatched) invalidateAfterMutation()
         }
     }
 
@@ -161,9 +182,13 @@ class CommunityReportRepository(
         }
     }
 
-    private suspend fun saveTokenState(call: BlockedCall, state: ReportTokenState) = withContext(NonCancellable) {
+    private suspend fun saveTokenState(
+        call: BlockedCall,
+        state: ReportTokenState,
+        submittedKind: SubmittedReportKind,
+    ) = withContext(NonCancellable) {
         try {
-            calls.updateReportTokenState(call, state)
+            calls.updateReportTokenState(call, state, submittedKind)
         } catch (_: Exception) {
             // 云端已接受时，本地落库失败不能伪报为未提交。
             Log.w("CommunityReports", "Local report token state update failed")
@@ -189,6 +214,14 @@ fun reportEligibility(call: BlockedCall): ReportFailure? {
             ReportFailureKind.EXPIRED_TOKEN else null
     }
     return kind?.let { ReportFailure(it) }
+}
+
+/** 是否满足「标记为正常」的目标条件：原始数据源判为骚扰、社区骚扰当前生效，或旧版官方拦截记录。 */
+fun normalVoteEligible(call: BlockedCall): Boolean {
+    return call.providerIsSpam ||
+        parseCommunityStatus(call.communityStatus) == CommunityStatus.ACTIVE ||
+        parseCommunityDecision(call.communityDecision) == CommunityDecision.ALLOW_BY_NORMAL ||
+        (call.queryBackendId == OFFICIAL_BACKEND_ID && call.resultType == ResultType.INTERCEPT && !call.communityBlockApplied)
 }
 
 private class ReportOperationException(val reason: ReportFailure) : Exception("Community operation failed")
@@ -227,5 +260,16 @@ private fun CommunityReportDto.toModel(mutation: Boolean = false): CommunityRepo
     val community = parseCommunityStatus(communityStatus).let {
         if (it == CommunityStatus.UNKNOWN) CommunityStatus.UNAVAILABLE else it
     }
-    return CommunityReport(reportId, phone, displayStatus, created, withdrawn, community, invalidated)
+    val communityNormal = communityNormalStatus?.let(::parseCommunityStatus) ?: CommunityStatus.UNKNOWN
+    return CommunityReport(
+        reportId = reportId,
+        phone = phone,
+        status = displayStatus,
+        reportedAt = created,
+        withdrawnAt = withdrawn,
+        communityStatus = community,
+        invalidatedAt = invalidated,
+        kind = parseCommunityVoteKind(kind),
+        communityNormalStatus = communityNormal,
+    )
 }

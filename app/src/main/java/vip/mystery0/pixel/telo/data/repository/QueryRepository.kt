@@ -21,6 +21,7 @@ import kotlinx.serialization.Serializable
 import kotlinx.serialization.SerializationException
 import kotlinx.serialization.json.Json
 import retrofit2.HttpException
+import vip.mystery0.pixel.telo.data.preferences.CommunityReportPreferences
 import vip.mystery0.pixel.telo.data.query.BackendQueryResponse
 import vip.mystery0.pixel.telo.data.query.OFFICIAL_BACKEND_ID
 import vip.mystery0.pixel.telo.data.query.QueryBackendProvider
@@ -30,6 +31,8 @@ import vip.mystery0.pixel.telo.data.query.QueryBackendState
 import vip.mystery0.pixel.telo.data.query.QueryBackendType
 import vip.mystery0.pixel.telo.data.remote.FeedbackRequest
 import vip.mystery0.pixel.telo.data.remote.OfficialFeedbackApi
+import vip.mystery0.pixel.telo.data.remote.OfficialQueryV3Request
+import vip.mystery0.pixel.telo.data.remote.QueryCommunityOptions
 import vip.mystery0.pixel.telo.data.remote.QueryErrorResponse
 import vip.mystery0.pixel.telo.data.remote.QueryRequest
 import vip.mystery0.pixel.telo.data.remote.QueryResponse
@@ -105,6 +108,7 @@ class QueryRepository(
     private val officialFeedbackApi: OfficialFeedbackApi,
     private val preferences: SharedPreferences,
     private val communityEpoch: vip.mystery0.pixel.telo.data.query.CommunityQueryEpoch,
+    private val communityPreferences: CommunityReportPreferences,
 ) {
     companion object {
         private const val LEGACY_SOURCE_CONFIG_KEY = "query_source_config"
@@ -223,27 +227,32 @@ class QueryRepository(
     }
 
     /** 使用一次 Snapshot 及其 Backend 专属 source 发起查询，不在来电链路刷新 source。 */
-    suspend fun queryNumber(phone: String): BackendQueryResponse {
+    suspend fun queryNumber(
+        phone: String,
+        communityOptions: QueryCommunityOptions? = null,
+    ): BackendQueryResponse {
         val lease = backendProvider.acquireSnapshotLease() ?: throw BackendBlockedException()
-        return queryNumberWithLease(phone, lease)
+        return queryNumberWithLease(phone, lease, communityOptions)
     }
 
     /** 使用调用方已读取的 Backend Snapshot 发起查询，禁止切换窗口把响应归入旧代次缓存。 */
     internal suspend fun queryNumber(
         phone: String,
         expectedSnapshot: QueryBackendSnapshot,
+        communityOptions: QueryCommunityOptions? = null,
     ): BackendQueryResponse {
         val lease = backendProvider.acquireSnapshotLease() ?: throw BackendBlockedException()
         if (lease.snapshot !== expectedSnapshot) {
             lease.close()
             throw BackendBlockedException()
         }
-        return queryNumberWithLease(phone, lease)
+        return queryNumberWithLease(phone, lease, communityOptions)
     }
 
     private suspend fun queryNumberWithLease(
         phone: String,
         lease: QueryBackendLease,
+        explicitCommunityOptions: QueryCommunityOptions? = null,
     ): BackendQueryResponse {
         try {
             val snapshot = lease.snapshot
@@ -257,8 +266,26 @@ class QueryRepository(
             }
             lease.ensureUsable()
             val requestEpoch = communityEpoch.current()
+            val effectiveCommunityOptions = if (snapshot.type == QueryBackendType.OFFICIAL) {
+                explicitCommunityOptions ?: QueryCommunityOptions(
+                    blockSpam = communityPreferences.blockEnabled.value,
+                    trustNormal = communityPreferences.trustNormalEnabled.value,
+                )
+            } else {
+                null
+            }
             val response = try {
-                snapshot.queryApi.queryNumber(QueryRequest(phone, sources))
+                if (snapshot.type == QueryBackendType.OFFICIAL) {
+                    requireNotNull(snapshot.officialQueryV3Api).queryNumber(
+                        OfficialQueryV3Request(
+                            number = phone,
+                            sources = sources,
+                            communityOptions = requireNotNull(effectiveCommunityOptions),
+                        ),
+                    )
+                } else {
+                    snapshot.queryApi.queryNumber(QueryRequest(phone, sources))
+                }
             } catch (exception: CancellationException) {
                 throw exception
             } catch (exception: HttpException) {

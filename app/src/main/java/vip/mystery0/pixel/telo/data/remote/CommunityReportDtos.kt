@@ -3,11 +3,12 @@ package vip.mystery0.pixel.telo.data.remote
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 
-/** 仅供官方管理接口使用，不把凭据模型传入 UI。 */
+/** 仅供官方 v3 社区管理接口使用，不把凭据模型传入 UI。 */
 @Serializable
 class ReportSubmitRequest(
     @SerialName("device_id") val deviceId: String,
     @SerialName("feedback_token") val feedbackToken: String,
+    val kind: String,
 )
 
 @Serializable
@@ -27,11 +28,13 @@ class ReportActionRequest(
 data class CommunityReportDto(
     @SerialName("report_id") val reportId: String,
     val phone: String,
+    val kind: String = "spam",
     val status: String,
     @SerialName("reported_at") val reportedAt: String,
     @SerialName("withdrawn_at") val withdrawnAt: String? = null,
     @SerialName("invalidated_at") val invalidatedAt: String? = null,
     @SerialName("community_status") val communityStatus: String,
+    @SerialName("community_normal_status") val communityNormalStatus: String? = null,
 )
 
 @Serializable

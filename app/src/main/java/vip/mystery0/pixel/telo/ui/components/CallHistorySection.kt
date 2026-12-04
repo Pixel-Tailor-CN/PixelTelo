@@ -14,7 +14,9 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import vip.mystery0.pixel.telo.R
 import vip.mystery0.pixel.telo.data.entity.BlockedCall
+import vip.mystery0.pixel.telo.data.model.CommunityDecision
 import vip.mystery0.pixel.telo.data.model.CommunityStatus
+import vip.mystery0.pixel.telo.data.model.parseCommunityDecision
 import vip.mystery0.pixel.telo.data.model.parseCommunityStatus
 
 /** 历史字段保持直接可读；窄屏和大字体改为上下排列，不压缩原始内容。 */
@@ -22,7 +24,10 @@ import vip.mystery0.pixel.telo.data.model.parseCommunityStatus
 fun CallHistorySection(call: BlockedCall) {
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
         val community = parseCommunityStatus(call.communityStatus)
-        // UNKNOWN 仍遵循原显示门禁；真实社区拦截原因不能被状态文案替代。
+        val communityNormal = parseCommunityStatus(call.communityNormalStatus)
+        val decision = parseCommunityDecision(call.communityDecision)
+
+        // UNKNOWN 仍遵循原显示门禁；真实社区拦截或正常放行原因不能被状态文案替代。
         if (community != CommunityStatus.UNKNOWN || call.communityBlockApplied) {
             val status = stringResource(when (community) {
                 CommunityStatus.ACTIVE -> R.string.history_community_active
@@ -34,6 +39,24 @@ fun CallHistorySection(call: BlockedCall) {
                 "$status\n${stringResource(R.string.community_block_applied)}"
             } else status
             DetailField(stringResource(R.string.detail_community_at_call), value)
+        }
+        if (communityNormal == CommunityStatus.ACTIVE || decision == CommunityDecision.ALLOW_BY_NORMAL) {
+            val normalStatusText = stringResource(when (communityNormal) {
+                CommunityStatus.ACTIVE -> R.string.history_community_active
+                CommunityStatus.INACTIVE -> R.string.history_community_inactive
+                CommunityStatus.UNAVAILABLE -> R.string.history_community_unavailable
+                CommunityStatus.UNKNOWN -> R.string.history_community_unknown
+            })
+            val value = if (decision == CommunityDecision.ALLOW_BY_NORMAL) {
+                "$normalStatusText\n${stringResource(R.string.community_normal_allow_applied)}"
+            } else normalStatusText
+            DetailField(stringResource(R.string.detail_community_normal_at_call), value)
+        }
+        if (call.offlineFallbackApplied) {
+            DetailField(
+                stringResource(R.string.detail_query_mode_label),
+                stringResource(R.string.detail_offline_fallback_applied),
+            )
         }
         call.remark?.takeIf(String::isNotBlank)?.let {
             DetailField(stringResource(R.string.history_remark_label), it)
@@ -58,14 +81,21 @@ internal fun DetailField(label: String, value: String) {
     BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
         if (largeText || maxWidth < 320.dp || value.length > 40 || '\n' in value) {
             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Text(label, style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(
+                    label,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
                 Text(value, style = MaterialTheme.typography.bodyMedium)
             }
         } else {
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                Text(label, modifier = Modifier.weight(0.4f), style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(
+                    label,
+                    modifier = Modifier.weight(0.4f),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
                 Text(value, modifier = Modifier.weight(0.6f), style = MaterialTheme.typography.bodyMedium)
             }
         }

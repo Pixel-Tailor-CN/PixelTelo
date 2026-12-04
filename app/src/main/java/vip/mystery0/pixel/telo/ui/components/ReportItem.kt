@@ -35,6 +35,8 @@ import androidx.compose.ui.unit.dp
 import vip.mystery0.pixel.telo.R
 import vip.mystery0.pixel.telo.data.model.CommunityReport
 import vip.mystery0.pixel.telo.data.model.CommunityReportStatus
+import vip.mystery0.pixel.telo.data.model.CommunityStatus
+import vip.mystery0.pixel.telo.data.model.CommunityVoteKind
 import vip.mystery0.pixel.telo.ui.util.formatMills
 import vip.mystery0.pixel.telo.util.textRes
 
@@ -138,10 +140,28 @@ fun ReportItem(
                 )
                 Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     ReportMetaLine(
+                        icon = Icons.Default.CheckCircle,
+                        text = stringResource(
+                            R.string.community_vote_kind_inline,
+                            stringResource(report.kind.textRes()),
+                        ),
+                    )
+                    val targetCommunityStatus = if (report.kind == CommunityVoteKind.NORMAL &&
+                        report.communityNormalStatus != CommunityStatus.UNKNOWN
+                    ) {
+                        report.communityNormalStatus
+                    } else {
+                        report.communityStatus
+                    }
+                    ReportMetaLine(
                         icon = Icons.Default.Public,
                         text = stringResource(
-                            R.string.community_status_inline,
-                            stringResource(report.communityStatus.textRes()),
+                            if (report.kind == CommunityVoteKind.NORMAL) {
+                                R.string.community_normal_status_inline
+                            } else {
+                                R.string.community_status_inline
+                            },
+                            stringResource(targetCommunityStatus.textRes()),
                         ),
                     )
                     if (latestChange != report.reportedAt) {

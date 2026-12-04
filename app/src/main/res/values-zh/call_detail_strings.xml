@@ -11,6 +11,9 @@
     <string name="detail_current_local_label">当前本地标签</string>
     <string name="detail_record">记录详情</string>
     <string name="detail_community_at_call">当时社区状态</string>
+    <string name="detail_community_normal_at_call">当时社区正常状态</string>
+    <string name="detail_query_mode_label">兜底状态</string>
+    <string name="detail_offline_fallback_applied">联网受阻，已采用本地离线库兜底</string>
     <string name="detail_local_query_duration">本地查询耗时</string>
     <string name="detail_network_query_duration">网络查询耗时</string>
     <string name="detail_duration_ms">%1$d 毫秒</string>

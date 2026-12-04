@@ -12,6 +12,7 @@ data class IncomingCallOverlayContent(
     val localLabelText: String?,
     val sourceLabelText: String?,
     val communityLabelText: String? = null,
+    val communityIsNormal: Boolean = false,
     val communityEpoch: Long = -1,
     val communityReceivedAtElapsedMs: Long = -1,
 )
@@ -40,6 +41,7 @@ object IncomingCallOverlayFormatter {
         localLabel: String?,
         sourceLabel: String?,
         communityLabel: String? = null,
+        communityIsNormal: Boolean = false,
     ): IncomingCallOverlayContent {
         return IncomingCallOverlayContent(
             phoneNumber = phoneNumber.trim().ifEmpty { phoneNumber },
@@ -47,7 +49,7 @@ object IncomingCallOverlayFormatter {
             localLabelText = localLabel?.trim()?.takeIf { it.isNotEmpty() },
             sourceLabelText = sourceLabel?.trim()?.takeIf { it.isNotEmpty() },
             communityLabelText = communityLabel,
-
+            communityIsNormal = communityIsNormal,
         )
     }
 }

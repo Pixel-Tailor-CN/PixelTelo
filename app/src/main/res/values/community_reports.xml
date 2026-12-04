@@ -2,7 +2,10 @@
 <resources>
     <string name="community_my_reports">My reports</string>
     <string name="community_report_spam">Report spam</string>
+    <string name="community_report_normal">Mark as normal</string>
+    <string name="community_report_normal_retry">Retry normal vote</string>
     <string name="community_report_confirm">Send this number and the current installation identifier to the official service to report it as spam. Contacts and recordings are not uploaded. This does not add the number to your blocklist.</string>
+    <string name="community_report_normal_confirm">Send this number and the current installation identifier to the official service to vote that this number was misclassified and is legitimate. Contacts and recordings are not uploaded. To immediately allow calls on this device, add the number to your whitelist.</string>
     <string name="community_report_pending">Submitting…</string>
     <string name="community_report_retry">Retry report</string>
     <string name="community_report_checking">Checking report eligibility…</string>
@@ -26,16 +29,26 @@
     <string name="community_unknown_hint">The current status cannot be confirmed. Pull to refresh.</string>
     <string name="community_status_prefixed">Community label: %1$s</string>
     <string name="community_status_inline">Community label · %1$s</string>
+    <string name="community_normal_status_prefixed">Community normal vote: %1$s</string>
+    <string name="community_normal_status_inline">Community normal vote · %1$s</string>
+    <string name="community_vote_kind_spam">Spam report</string>
+    <string name="community_vote_kind_normal">Normal vote</string>
+    <string name="community_vote_kind_inline">Vote type · %1$s</string>
     <string name="community_active">Active</string>
     <string name="community_inactive">Inactive</string>
     <string name="community_unavailable">Unavailable</string>
     <string name="community_unknown">Not provided</string>
     <string name="community_label">Community spam warning</string>
+    <string name="community_normal_label">Community normal hint</string>
     <string name="community_query_snapshot">Query snapshot: %1$s</string>
     <string name="community_block_applied">Blocked due to the community status at that time</string>
+    <string name="community_normal_allow_applied">Allowed due to trusted community normal votes at that time</string>
     <string name="community_block_setting">Block community-marked numbers</string>
     <string name="community_block_summary">Community labels only warn by default and are available from official queries only; default call handling and list rules still apply.</string>
     <string name="community_block_disabled_summary">Turn on online queries and use the official service first. Default call handling and list rules still apply.</string>
+    <string name="community_trust_normal_setting">Trust community normal votes</string>
+    <string name="community_trust_normal_summary">Off by default. When enabled on official online queries, numbers reaching the community normal threshold are allowed instead of blocked; local blacklist rules still take priority.</string>
+    <string name="community_trust_normal_disabled_summary">Turn on online queries and use the official service first. Local whitelist and blacklist rules still apply.</string>
     <string name="community_backup_notice">System backup and device transfer exclude call records, lists and local labels. Use manual backup here. It includes historical community display, but not reporting identity or feedback credentials.</string>
     <string name="community_reset_identity">Create a new reporting identity</string>
     <string name="community_reset_confirm">The current identity cannot be used. Creating a new one permanently loses access to view, withdraw or delete reports under the old identity. Continue?</string>
@@ -44,6 +57,8 @@
     <string name="community_error_used">This credential has been used for reporting. Check My reports. Query quality feedback is independent.</string>
     <string name="community_error_request">The request is unavailable. Refresh and try again.</string>
     <string name="community_error_device_blocked">This device cannot report this number again, even with a new credential or after deleting history. Other numbers are unaffected. Retrying will not remove this restriction.</string>
+    <string name="community_error_target_not_spam">Only numbers marked as spam by a data source or active community reports can be voted as normal.</string>
+    <string name="community_error_direction_conflict">This installation already has an active vote in the opposite direction for this number. Withdraw it in My reports first.</string>
     <string name="community_error_withdraw_first">Only withdrawn reports can have their history deleted. Invalidation alone does not allow deletion. Refresh to verify.</string>
     <string name="community_error_missing">The record no longer exists. Please refresh.</string>
     <plurals name="community_error_limited">

@@ -149,9 +149,20 @@ val MIGRATION_11_12 = object : Migration(11, 12) {
     }
 }
 
+/** 从 v12 升级到 v13：社区双向投票与本地离线库并行兜底快照字段。 */
+val MIGRATION_12_13 = object : Migration(12, 13) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL("ALTER TABLE `blocked_calls` ADD COLUMN `communityNormalStatus` TEXT NOT NULL DEFAULT 'unknown'")
+        db.execSQL("ALTER TABLE `blocked_calls` ADD COLUMN `communityDecision` TEXT NOT NULL DEFAULT 'none'")
+        db.execSQL("ALTER TABLE `blocked_calls` ADD COLUMN `providerIsSpam` INTEGER NOT NULL DEFAULT 0")
+        db.execSQL("ALTER TABLE `blocked_calls` ADD COLUMN `offlineFallbackApplied` INTEGER NOT NULL DEFAULT 0")
+        db.execSQL("ALTER TABLE `blocked_calls` ADD COLUMN `reportSubmittedKind` TEXT NOT NULL DEFAULT 'none'")
+    }
+}
+
 @Database(
     entities = [BlockedCall::class, UserListEntry::class, LocalNumberLabel::class],
-    version = 12,
+    version = 13,
     exportSchema = false
 )
 abstract class AppDatabase : RoomDatabase() {

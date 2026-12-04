@@ -230,6 +230,9 @@ class BackupRepository(
         city = city,
         communityStatus = vip.mystery0.pixel.telo.data.model.parseCommunityStatus(communityStatus).storageValue,
         communityBlockApplied = communityBlockApplied,
+        communityNormalStatus = vip.mystery0.pixel.telo.data.model.parseCommunityStatus(communityNormalStatus).storageValue,
+        communityDecision = vip.mystery0.pixel.telo.data.model.parseCommunityDecision(communityDecision).storageValue,
+        offlineFallbackApplied = offlineFallbackApplied,
     )
 
     private fun BlockedCallDto.toEntity() = BlockedCall(
@@ -244,6 +247,9 @@ class BackupRepository(
         city = city,
         communityStatus = vip.mystery0.pixel.telo.data.model.parseCommunityStatus(communityStatus).storageValue,
         communityBlockApplied = communityBlockApplied && communityStatus == "active",
+        communityNormalStatus = vip.mystery0.pixel.telo.data.model.parseCommunityStatus(communityNormalStatus).storageValue,
+        communityDecision = vip.mystery0.pixel.telo.data.model.parseCommunityDecision(communityDecision).storageValue,
+        offlineFallbackApplied = offlineFallbackApplied,
     )
 
     private fun UserListEntry.toDto() = UserListEntryDto(

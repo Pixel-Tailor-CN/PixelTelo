@@ -154,8 +154,14 @@ class TeloDirectoryProvider : ContentProvider(), KoinComponent {
                 val checked = spamNumberRepository.checkSpam(filter, applyStrangerPolicy = false)
                 val localLabel = awaitLocalLabelOrNull(localLabelDeferred)
                 val result = spamNumberRepository.currentCommunityResult(checked)
-                val communityLabel = if (result.communityStatus == vip.mystery0.pixel.telo.data.model.CommunityStatus.ACTIVE)
-                    context?.getString(R.string.community_label) else null
+                val communityLabel = when {
+                    result.communityDecision == vip.mystery0.pixel.telo.data.model.CommunityDecision.ALLOW_BY_NORMAL ||
+                        result.communityNormalStatus == vip.mystery0.pixel.telo.data.model.CommunityStatus.ACTIVE ->
+                        context?.getString(R.string.community_normal_label)
+                    result.communityStatus == vip.mystery0.pixel.telo.data.model.CommunityStatus.ACTIVE ->
+                        context?.getString(R.string.community_label)
+                    else -> null
+                }
                 val sourceLabel = result.label.takeIf {
                     (result.shouldBlock || result.isIdentityProfile || communityLabel != null) && it.isNotBlank()
                 }

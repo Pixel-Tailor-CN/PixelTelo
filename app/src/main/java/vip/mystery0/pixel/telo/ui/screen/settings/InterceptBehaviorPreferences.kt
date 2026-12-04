@@ -43,6 +43,7 @@ fun InterceptBehaviorPreferences(
     val firstStrategy = if (strangerMode) viewModel.strangerCallPolicy.firstCall else viewModel.callHandlingStrategy
     val windowMinutes = if (strangerMode) viewModel.strangerCallPolicy.windowMinutes else viewModel.repeatCallWindowMinutes
     val blockCommunity by viewModel.blockCommunityReports.collectAsState()
+    val trustCommunityNormal by viewModel.trustCommunityNormal.collectAsState()
     val selfHostedSelected = when (backendState) {
         is QueryBackendState.Ready -> backendState.type == QueryBackendType.SELF_HOSTED
         is QueryBackendState.Blocked -> true
@@ -54,6 +55,13 @@ fun InterceptBehaviorPreferences(
             R.string.community_block_summary
         } else {
             R.string.community_block_disabled_summary
+        }
+    )
+    val communityNormalSummary = stringResource(
+        if (communityBlockEnabled) {
+            R.string.community_trust_normal_summary
+        } else {
+            R.string.community_trust_normal_disabled_summary
         }
     )
 
@@ -110,6 +118,17 @@ fun InterceptBehaviorPreferences(
                     icon = Icons.Default.Block,
                     enabled = communityBlockEnabled && !strangerMode,
                     onCheckedChange = viewModel::updateBlockCommunityReports,
+                )
+            },
+            SettingsRowItem("community-trust-normal") { modifier ->
+                SettingsSwitchRow(
+                    modifier = modifier,
+                    title = stringResource(R.string.community_trust_normal_setting),
+                    summary = if (strangerMode) stringResource(R.string.stranger_community_inactive) else communityNormalSummary,
+                    checked = trustCommunityNormal,
+                    icon = Icons.AutoMirrored.Filled.FactCheck,
+                    enabled = communityBlockEnabled && !strangerMode,
+                    onCheckedChange = viewModel::updateTrustCommunityNormal,
                 )
             },
             ),
