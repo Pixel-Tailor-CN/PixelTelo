@@ -1,0 +1,132 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="title_intercept_flow_guide">拦截流程演示</string>
+    <string name="entry_intercept_flow_guide_title">看不懂拦截逻辑？点此查看动画演示</string>
+    <string name="entry_intercept_flow_guide_summary">结合你当前的开关、黑白名单与离线库，动态演示来电闯关全过程</string>
+    <string name="action_open_flow_guide">规则与拦截演示</string>
+    <string name="action_replay_call_flow">查看本次判定流程</string>
+
+    <string name="guide_hero_badge">实时同步你的当前设置</string>
+    <string name="guide_hero_subtitle">选择一类典型来电或拨动下方沙盒开关，观察来电如何依次通过 4 道关卡并得出最终动作。</string>
+    <string name="guide_replay_banner_title">正在回放真实来电：%1$s</string>
+    <string name="guide_replay_banner_subtitle">已还原该来电命中路径；你也可以拨动下方沙盒开关测试“如果改设置会怎样”。</string>
+
+    <string name="guide_section_presets">选择模拟来电场景</string>
+    <string name="guide_preset_replay_chip">本次来电：%1$s</string>
+    <string name="guide_preset_replay_desc">真实来电 %1$s · 记录标签「%2$s」（也可点选其他典型剧本对比）</string>
+    <string name="guide_preset_spam_title">推销骚扰号</string>
+    <string name="guide_preset_spam_desc">模拟号 021-6000-8888 · 在线与离线库均标记为「广告推销」</string>
+    <string name="guide_preset_repeat_title">3 分钟二次来电</string>
+    <string name="guide_preset_repeat_desc">模拟号 170-0000-1234 · 命中号码黑名单并在短时间内第二次呼入</string>
+    <string name="guide_preset_community_title">被误标服务号</string>
+    <string name="guide_preset_community_desc">模拟号 0755-8888-6666 · 第三方误标骚扰，但社区正常标记已生效</string>
+    <string name="guide_preset_priority_title">白名单 vs 黑名单</string>
+    <string name="guide_preset_priority_desc">模拟号 0571-8899-0000 · 同时命中「号码白名单」与「归属地/标签黑名单」</string>
+    <string name="guide_preset_stranger_title">普通陌生号码</string>
+    <string name="guide_preset_stranger_desc">模拟号 139-0013-9000 · 不在通讯录且无任何骚扰标记的陌生来电</string>
+    <string name="guide_preset_offline_title">弱网/断网骚扰号</string>
+    <string name="guide_preset_offline_desc">模拟号 010-5000-9999 · 模拟信号受阻在线超时，本机离线库已收录</string>
+
+    <string name="guide_sandbox_title">沙盒开关预览（仅在演示页试调）</string>
+    <string name="guide_sandbox_expand">展开开关</string>
+    <string name="guide_sandbox_collapse">收起开关</string>
+    <string name="guide_sandbox_online_query">启用联网查询</string>
+    <string name="guide_sandbox_stranger_mode">拦截陌生来电模式</string>
+    <string name="guide_sandbox_community_spam">拦截社区标记骚扰</string>
+    <string name="guide_sandbox_community_normal">信任社区正常标记</string>
+    <string name="guide_sandbox_force_block">场景附加：黑名单勾选「强制拦截」</string>
+    <string name="guide_sandbox_number_whitelist">场景附加：该号码同时在「号码白名单」</string>
+    <string name="guide_sandbox_strategy_label">常规/陌生首次处置</string>
+    <string name="guide_sandbox_repeat_label">重复来电处置</string>
+    <string name="guide_seg_strategy_notify">仅提示</string>
+    <string name="guide_seg_strategy_silence">静音放行</string>
+    <string name="guide_seg_strategy_block">直接拒接</string>
+    <string name="guide_seg_repeat_unchanged">沿用常规</string>
+    <string name="guide_seg_repeat_silence">静音放行</string>
+    <string name="guide_seg_repeat_allow">正常放行</string>
+    <string name="guide_sandbox_reset">还原当前真实设置</string>
+    <string name="guide_sandbox_apply">应用到真实设置</string>
+    <string name="guide_sandbox_applied_toast">已将沙盒中的全局开关应用到真实设置</string>
+
+    <string name="guide_pipeline_title">来电 4 关决策流水线</string>
+    <string name="guide_action_replay_anim">重播动画</string>
+
+    <string name="guide_gate1_title">第 1 关 · 本机前置门禁</string>
+    <string name="guide_gate2_title">第 2 关 · 号码身份查询</string>
+    <string name="guide_gate3_title">第 3 关 · 归属地、标签与社区裁决</string>
+    <string name="guide_gate4_title">第 4 关 · 最终响铃或挂断动作</string>
+
+    <string name="guide_sub_contacts">通讯录</string>
+    <string name="guide_sub_num_white">号码白名单</string>
+    <string name="guide_sub_num_black">号码黑名单</string>
+    <string name="guide_sub_intl">国际号码</string>
+    <string name="guide_sub_stranger">陌生模式</string>
+    <string name="guide_sub_online">在线查询</string>
+    <string name="guide_sub_mast_db">本地离线库</string>
+    <string name="guide_sub_loc_rule">归属地名单</string>
+    <string name="guide_sub_tag_rule">标签名单</string>
+    <string name="guide_sub_hub_id">官方机构身份</string>
+    <string name="guide_sub_community">社区投票开关</string>
+    <string name="guide_sub_force_block">强制拦截</string>
+    <string name="guide_sub_repeat_window">重复来电窗口</string>
+    <string name="guide_sub_handling">处置策略</string>
+
+    <string name="guide_badge_passed_next">未命中 · 下一关</string>
+    <string name="guide_badge_allow">直接放行</string>
+    <string name="guide_badge_intercept">判定应拦截</string>
+    <string name="guide_badge_skipped">已短路跳过</string>
+    <string name="guide_badge_lookup_online">在线命中</string>
+    <string name="guide_badge_lookup_fallback">离线兜底命中</string>
+    <string name="guide_badge_lookup_offline">纯离线查库</string>
+    <string name="guide_badge_final_ring">正常响铃</string>
+    <string name="guide_badge_final_warn">响铃并提示</string>
+    <string name="guide_badge_final_silent">静音放行</string>
+    <string name="guide_badge_final_reject">直接挂断</string>
+
+    <string name="guide_detail_skipped">前序关卡已得出明确结论，本关无需执行。</string>
+    <string name="guide_g1_contacts_hit">号码存在于系统通讯录，最高优先级直接放行，不查库也不联网。</string>
+    <string name="guide_g1_num_white_hit">命中本地「号码白名单」，直接放行并跳过后续所有归属地/标签黑名单与骚扰查询。</string>
+    <string name="guide_g1_num_black_hit">命中本地「号码黑名单」，无需联网或查离线库，直接跳至第 4 关执行处置。</string>
+    <string name="guide_g1_intl_hit">识别为明确非中国国际号码，跳过国内骚扰库直接放行。</string>
+    <string name="guide_g1_stranger_hit">已开启「拦截陌生来电」且号码不在通讯录/号码白名单，直接跳过查库与联网，交由第 4 关按陌生策略处置。</string>
+    <string name="guide_g1_pass">未命中通讯录与号码级名单，且未开启陌生模式短路，进入第 2 关查询身份。</string>
+
+    <string name="guide_g2_offline_only_hit">已关闭联网查询，仅检索本机 mast.db 离线库并命中「%1$s」，进入第 3 关比对标签规则。</string>
+    <string name="guide_g2_offline_only_miss">已关闭联网查询且本机离线库未收录该号码，直接放行。</string>
+    <string name="guide_g2_online_ok">并发启动在线优先查询与本机离线库预读；在线服务正常返回，进入第 3 关综合裁决。</string>
+    <string name="guide_g2_fallback_hit">在线查询超时或连接受阻，0ms 无缝切换后台已预读命中的本机 mast.db 离线库（「%1$s」），进入第 3 关。</string>
+    <string name="guide_g2_fail_open">在线查询受阻且本机离线库未命中该号码，按 Fail Open 原则安全放行，避免漏接正常电话。</string>
+
+    <string name="guide_g3_loc_white">命中本地「归属地白名单」，覆盖骚扰结果直接放行。</string>
+    <string name="guide_g3_loc_black">命中本地「归属地黑名单」，判定应拦截并进入第 4 关。</string>
+    <string name="guide_g3_tag_black">识别标签「%1$s」命中本地「标签黑名单」（优先于社区正常放行），进入第 4 关。</string>
+    <string name="guide_g3_hub_identity">命中官方权威机构身份「%1$s」（pixel_text_hub），作为正规服务号码直接放行。</string>
+    <string name="guide_g3_tag_white">虽被标为「%1$s」，但命中本地「标签白名单」，按你的偏好直接放行。</string>
+    <string name="guide_g3_comm_normal_allow">第三方误标为「%1$s」，因你开启了「信任社区正常标记」且该号社区正常已生效，自动改判放行。</string>
+    <string name="guide_g3_spam_comm_normal_off">数据源标为「%1$s」（该号社区正常标记虽已生效，但「信任社区正常标记」开关未开启），维持应拦截结论进入第 4 关。</string>
+    <string name="guide_g3_spam_hit">识别为骚扰来电「%1$s」，进入第 4 关决定响铃提示、静音还是挂断。</string>
+    <string name="guide_g3_comm_spam_block">数据源未标骚扰，但社区骚扰已生效且你开启了「拦截社区标记号码」，进入第 4 关处置。</string>
+    <string name="guide_g3_comm_spam_off">社区骚扰标记已生效，但「拦截社区标记号码」默认关闭，不触发拦截，仅提示标签并放行。</string>
+    <string name="guide_g3_clean">未命中归属地/标签黑名单，也无骚扰标记，正常放行。</string>
+
+    <string name="guide_g4_force_block">该黑名单规则勾选了「强制拦截」，无视常规策略与重复来电放行保护，直接挂断电话！</string>
+    <string name="guide_g4_repeat_allow">虽被判定应拦截，但属于短时间内重复来电且策略设为「正常放行」，本次恢复响铃避免漏接急事。</string>
+    <string name="guide_g4_repeat_silence">属于重复来电且策略设为「静音放行」，手机保留来电画面但不响铃震动。</string>
+    <string name="guide_g4_block">按当前策略执行「直接拒接」，系统自动挂断并写入拦截通话记录。</string>
+    <string name="guide_g4_silence">按当前策略执行「静音放行」，不挂断电话但关闭响铃，避免打扰。</string>
+    <string name="guide_g4_notify">按当前策略执行「正常放行，仅提示」：注意！此档位只展示风险提示，电话依然会正常响铃，不会自动挂断。</string>
+
+    <string name="guide_outcome_title_ring">最终结果：手机正常响铃放行</string>
+    <string name="guide_outcome_title_warn">最终结果：手机仍会响铃（仅展示风险提示）</string>
+    <string name="guide_outcome_title_silent">最终结果：静音放行（屏幕显示但不响铃）</string>
+    <string name="guide_outcome_title_reject">最终结果：直接自动挂断拦截</string>
+    <string name="guide_outcome_desc_ring">来电畅通无阻，手机正常播放铃声并振动提醒。</string>
+    <string name="guide_outcome_desc_warn">来电界面照常弹出并播放铃声，同时显示骚扰标签提醒，系统不会自动挂断。</string>
+    <string name="guide_outcome_desc_silent">保留来电画面但关闭铃声与振动，不打断你的当前操作，也不会直接挂断对方。</string>
+    <string name="guide_outcome_desc_reject">系统在后台自动拒接该来电，手机不响铃，并写入已拦截通话记录。</string>
+
+    <string name="guide_outcome_tip_notify_why">想要识别到骚扰后自动挂断？请将「常规处理策略」从「正常放行，仅提示」改为「直接拒接」，或为特定黑名单勾选「强制拦截」。</string>
+    <string name="guide_outcome_tip_repeat_why">想要黑名单连续拨打也一律挂断？请在编辑该条黑名单规则时勾选「强制拦截」。</string>
+    <string name="guide_outcome_tip_comm_normal_why">开启「信任社区正常标记」后，被第三方误标但经多设备纠错达标的快递/通知号将自动恢复正常响铃。</string>
+    <string name="guide_outcome_tip_general">点击上方任一关卡卡片可单独聚焦查看该步检查顺序，或切换开关对比不同处置结果。</string>
+</resources>

@@ -113,6 +113,7 @@ fun SettingsScreen(
     onNavigateToLocalNumberLabels: () -> Unit,
     onNavigateToMyReports: () -> Unit,
     onNavigateToDeveloperSupport: () -> Unit,
+    onNavigateToInterceptGuide: () -> Unit = {},
 ) {
     val active = LocalNavigationActive.current
     val latestActive by rememberUpdatedState(active)
@@ -1056,6 +1057,7 @@ fun SettingsScreen(
                         InterceptBehaviorPreferences(
                             viewModel = viewModel,
                             backendState = queryBackendState,
+                            onOpenFlowGuide = onNavigateToInterceptGuide,
                             contactsPermissionGranted = permissionsState[Manifest.permission.READ_CONTACTS] == true,
                             onRequestContactsPermission = {
                                 pendingPermissionAction = "stranger-calls"

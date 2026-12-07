@@ -27,6 +27,7 @@ import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.Rule
+import androidx.compose.material.icons.automirrored.outlined.HelpOutline
 import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.WindowInsets
@@ -54,6 +55,7 @@ import androidx.compose.material3.rememberTopAppBarState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -73,6 +75,9 @@ import org.koin.android.ext.android.inject
 import vip.mystery0.pixel.telo.smartspacer.SmartspacerInterceptRepository
 import vip.mystery0.pixel.telo.ui.components.NavigationContent
 import vip.mystery0.pixel.telo.ui.screen.HomeScreen
+import vip.mystery0.pixel.telo.ui.screen.InterceptFlowGuideScreen
+import vip.mystery0.pixel.telo.ui.guide.InterceptDemoPreset
+import vip.mystery0.pixel.telo.ui.guide.InterceptReplaySeed
 import vip.mystery0.pixel.telo.ui.screen.ListScreen
 import vip.mystery0.pixel.telo.ui.screen.LocalNumberLabelsScreen
 import vip.mystery0.pixel.telo.ui.screen.SettingsScreen
@@ -145,7 +150,14 @@ class MainActivity : ComponentActivity() {
                 var showLocalNumberLabelsScreen by rememberSaveable { mutableStateOf(false) }
                 var showMyReportsScreen by rememberSaveable { mutableStateOf(false) }
                 var showDeveloperSupportScreen by rememberSaveable { mutableStateOf(false) }
+                var showInterceptGuideScreen by rememberSaveable { mutableStateOf(false) }
+                var interceptGuidePresetName by rememberSaveable {
+                    mutableStateOf(InterceptDemoPreset.SPAM_TELEMARKETING.name)
+                }
+                var interceptReplaySeed by remember { mutableStateOf<InterceptReplaySeed?>(null) }
+                var interceptGuideSessionId by rememberSaveable { mutableIntStateOf(0) }
                 var settingsCategory by rememberSaveable { mutableStateOf<SettingsCategory?>(null) }
+                val pageStateHolder = rememberSaveableStateHolder()
                 fun openMyReports() {
                     showClearRecordsDialog = false
                     homeViewModel.closeQuickAdd()
@@ -161,6 +173,24 @@ class MainActivity : ComponentActivity() {
                     showMyReportsScreen = false
                     showLocalNumberLabelsScreen = false
                     showDeveloperSupportScreen = true
+                }
+                fun openInterceptGuide(
+                    preset: InterceptDemoPreset = InterceptDemoPreset.SPAM_TELEMARKETING,
+                    replay: InterceptReplaySeed? = null,
+                ) {
+                    showClearRecordsDialog = false
+                    showRecordsMenu = false
+                    homeViewModel.closeQuickAdd()
+                    callReportViewModel.close()
+                    showMyReportsScreen = false
+                    showLocalNumberLabelsScreen = false
+                    showDeveloperSupportScreen = false
+                    interceptGuidePresetName = preset.name
+                    interceptReplaySeed = replay
+                    // 每次从任意入口重新打开演示页都清掉上次残留滚动位置与沙盒折叠态。
+                    pageStateHolder.removeState(NavigationPage(AppPage.INTERCEPT_GUIDE, null).stateKey)
+                    interceptGuideSessionId++
+                    showInterceptGuideScreen = true
                 }
                 val showSelfHostedSettings = settingViewModel.showSelfHostedSettings
                 val showPairingScreen = showSelfHostedSettings &&
@@ -192,6 +222,7 @@ class MainActivity : ComponentActivity() {
 
                 val page = when {
                     showDeveloperSupportScreen -> AppPage.DEVELOPER_SUPPORT
+                    showInterceptGuideScreen -> AppPage.INTERCEPT_GUIDE
                     showPairingScreen -> AppPage.PAIRING
                     showSelfHostedSettings -> AppPage.SELF_HOSTED
                     showMyReportsScreen -> AppPage.MY_REPORTS
@@ -209,7 +240,7 @@ class MainActivity : ComponentActivity() {
                 }
                 val backTarget = when (page) {
                     AppPage.MAIN -> if (destination.category != null) NavigationPage(AppPage.MAIN, null) else null
-                    AppPage.MY_REPORTS, AppPage.LOCAL_LABELS, AppPage.DEVELOPER_SUPPORT -> NavigationPage(AppPage.MAIN, returnCategory)
+                    AppPage.MY_REPORTS, AppPage.LOCAL_LABELS, AppPage.DEVELOPER_SUPPORT, AppPage.INTERCEPT_GUIDE -> NavigationPage(AppPage.MAIN, returnCategory)
                     AppPage.SELF_HOSTED -> if (!settingViewModel.selfHostedValidationInProgress) {
                         NavigationPage(AppPage.MAIN, SettingsCategory.ONLINE_QUERY)
                     } else null
@@ -218,6 +249,7 @@ class MainActivity : ComponentActivity() {
                 val backAction: (() -> Unit)? = when (page) {
                     AppPage.MAIN -> if (destination.category != null) ({ settingsCategory = null }) else null
                     AppPage.DEVELOPER_SUPPORT -> ({ showDeveloperSupportScreen = false })
+                    AppPage.INTERCEPT_GUIDE -> ({ showInterceptGuideScreen = false })
                     AppPage.MY_REPORTS -> ({ showMyReportsScreen = false })
                     AppPage.LOCAL_LABELS -> ::closeLocalNumberLabelsScreen
                     AppPage.SELF_HOSTED -> settingViewModel::closeSelfHostedConfig
@@ -226,7 +258,6 @@ class MainActivity : ComponentActivity() {
                         else requestSelfHostedBack()
                     })
                 }
-                val pageStateHolder = rememberSaveableStateHolder()
 
                 Box(modifier = Modifier.fillMaxSize().background(windowBackground)) {
                     NavigationContent(
@@ -264,6 +295,8 @@ class MainActivity : ComponentActivity() {
                                                 stringResource(
                                                     if (displayedPage == AppPage.DEVELOPER_SUPPORT) {
                                                             R.string.support_developer
+                                                        } else if (displayedPage == AppPage.INTERCEPT_GUIDE) {
+                                                        R.string.title_intercept_flow_guide
                                                         } else if (displayedPage == AppPage.SELF_HOSTED || displayedPage == AppPage.PAIRING) {
                                                         if (displayedPage == AppPage.PAIRING) pairingTitle
                                                         else R.string.title_self_hosted_management
@@ -282,6 +315,11 @@ class MainActivity : ComponentActivity() {
                                         navigationIcon = {
                                             if (displayedPage == AppPage.DEVELOPER_SUPPORT) {
                                                 IconButton(onClick = { showDeveloperSupportScreen = false }) {
+                                                    Icon(Icons.AutoMirrored.Filled.ArrowBack,
+                                                        contentDescription = stringResource(R.string.action_back))
+                                                }
+                                            } else if (displayedPage == AppPage.INTERCEPT_GUIDE) {
+                                                IconButton(onClick = { showInterceptGuideScreen = false }) {
                                                     Icon(Icons.AutoMirrored.Filled.ArrowBack,
                                                         contentDescription = stringResource(R.string.action_back))
                                                 }
@@ -362,6 +400,18 @@ class MainActivity : ComponentActivity() {
                                 ) {
                                     if (displayedPage == AppPage.DEVELOPER_SUPPORT) {
                                         DeveloperSupportScreen(viewModel = developerSupportViewModel)
+                                    } else if (displayedPage == AppPage.INTERCEPT_GUIDE) {
+                                        val preset = InterceptDemoPreset.entries.firstOrNull {
+                                            it.name == interceptGuidePresetName
+                                        } ?: InterceptDemoPreset.SPAM_TELEMARKETING
+                                        key(interceptGuideSessionId) {
+                                            InterceptFlowGuideScreen(
+                                                settingViewModel = settingViewModel,
+                                                initialPreset = preset,
+                                                replaySeed = interceptReplaySeed,
+                                                modifier = Modifier.fillMaxSize(),
+                                            )
+                                        }
                                     } else if (displayedPage == AppPage.PAIRING) {
                                         SelfHostedPairingScreen(
                                             viewModel = settingViewModel,
@@ -417,6 +467,7 @@ class MainActivity : ComponentActivity() {
                                             onNavigateToCategory = { settingsCategory = it },
                                             onNavigateToMyReports = ::openMyReports,
                                             onNavigateToDeveloperSupport = ::openDeveloperSupport,
+                                            onNavigateToInterceptGuide = { openInterceptGuide() },
                                             onNavigateToLocalNumberLabels = { showLocalNumberLabelsScreen = true },
                                         )
                                     } else {
@@ -496,6 +547,9 @@ class MainActivity : ComponentActivity() {
                                                                     )
                                                                 }
                                                             },
+                                                            onReplayCallFlow = { seed ->
+                                                                openInterceptGuide(replay = seed)
+                                                            },
                                                         )
                                                     }
                                                 }
@@ -504,6 +558,20 @@ class MainActivity : ComponentActivity() {
                                                     MainTabScaffold(
                                                         title = stringResource(AppDestinations.LIST.titleResId),
                                                         active = tabActive,
+                                                        actions = {
+                                                            IconButton(
+                                                                onClick = {
+                                                                    openInterceptGuide(
+                                                                        preset = InterceptDemoPreset.RULE_PRIORITY_CONFLICT,
+                                                                    )
+                                                                },
+                                                            ) {
+                                                                Icon(
+                                                                    imageVector = Icons.AutoMirrored.Outlined.HelpOutline,
+                                                                    contentDescription = stringResource(R.string.action_open_flow_guide),
+                                                                )
+                                                            }
+                                                        },
                                                     ) {
                                                         ListScreen(
                                                             viewModel = listViewModel,
@@ -525,6 +593,7 @@ class MainActivity : ComponentActivity() {
                                                             onNavigateToCategory = { category -> settingsCategory = category },
                                                             onNavigateToMyReports = ::openMyReports,
                                                             onNavigateToDeveloperSupport = ::openDeveloperSupport,
+                                                            onNavigateToInterceptGuide = { openInterceptGuide() },
                                                             onNavigateToLocalNumberLabels = {
                                                                 showLocalNumberLabelsScreen = true
                                                             },
@@ -590,6 +659,7 @@ enum class AppDestinations(val titleResId: Int, val labelResId: Int, val icon: I
 private enum class AppPage(val depth: Int) {
     MAIN(0),
     DEVELOPER_SUPPORT(2),
+    INTERCEPT_GUIDE(2),
     MY_REPORTS(2),
     LOCAL_LABELS(2),
     SELF_HOSTED(2),

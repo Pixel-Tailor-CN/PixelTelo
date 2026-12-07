@@ -1,0 +1,132 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="title_intercept_flow_guide">Interception Walkthrough</string>
+    <string name="entry_intercept_flow_guide_title">How does call screening work? View interactive walkthrough</string>
+    <string name="entry_intercept_flow_guide_summary">See how your switches, allow/block lists, and offline database combine step by step</string>
+    <string name="action_open_flow_guide">Screening Walkthrough</string>
+    <string name="action_replay_call_flow">View decision path</string>
+
+    <string name="guide_hero_badge">Synced with your current settings</string>
+    <string name="guide_hero_subtitle">Pick a sample call scenario or toggle sandbox switches below to watch how a call moves through the 4 screening gates.</string>
+    <string name="guide_replay_banner_title">Replaying real call: %1$s</string>
+    <string name="guide_replay_banner_subtitle">Showing the path taken by this call. Toggle sandbox switches below to preview what-if changes.</string>
+
+    <string name="guide_section_presets">Sample Call Scenarios</string>
+    <string name="guide_preset_replay_chip">This call: %1$s</string>
+    <string name="guide_preset_replay_desc">Recorded call %1$s · Label \"%2$s\" (or switch to another sample scenario)</string>
+    <string name="guide_preset_spam_title">Spam Telemarketing</string>
+    <string name="guide_preset_spam_desc">Sample 021-6000-8888 · Flagged as \"Telemarketing\" in online &amp; offline DB</string>
+    <string name="guide_preset_repeat_title">Repeat Call in 3m</string>
+    <string name="guide_preset_repeat_desc">Sample 170-0000-1234 · Matches number blocklist and calls again within window</string>
+    <string name="guide_preset_community_title">False-Positive Service</string>
+    <string name="guide_preset_community_desc">Sample 0755-8888-6666 · Provider flagged spam, community normal status active</string>
+    <string name="guide_preset_priority_title">Allowlist vs Blocklist</string>
+    <string name="guide_preset_priority_desc">Sample 0571-8899-0000 · Matches both Number Allowlist and Location/Tag Blocklist</string>
+    <string name="guide_preset_stranger_title">Unknown Stranger</string>
+    <string name="guide_preset_stranger_desc">Sample 139-0013-9000 · Not in contacts and has no spam record</string>
+    <string name="guide_preset_offline_title">Offline Fallback Spam</string>
+    <string name="guide_preset_offline_desc">Sample 010-5000-9999 · Network unreachable, matched in local mast.db</string>
+
+    <string name="guide_sandbox_title">Sandbox Switches (Preview Only)</string>
+    <string name="guide_sandbox_expand">Expand</string>
+    <string name="guide_sandbox_collapse">Collapse</string>
+    <string name="guide_sandbox_online_query">Enable online query</string>
+    <string name="guide_sandbox_stranger_mode">Screen unknown callers mode</string>
+    <string name="guide_sandbox_community_spam">Block community spam</string>
+    <string name="guide_sandbox_community_normal">Trust community normal</string>
+    <string name="guide_sandbox_force_block">Scenario option: Enable \"Force block\" on blocklist</string>
+    <string name="guide_sandbox_number_whitelist">Scenario option: Also in \"Number Allowlist\"</string>
+    <string name="guide_sandbox_strategy_label">First-call handling</string>
+    <string name="guide_sandbox_repeat_label">Repeat-call handling</string>
+    <string name="guide_seg_strategy_notify">Notify</string>
+    <string name="guide_seg_strategy_silence">Silence</string>
+    <string name="guide_seg_strategy_block">Reject</string>
+    <string name="guide_seg_repeat_unchanged">Keep normal</string>
+    <string name="guide_seg_repeat_silence">Silence</string>
+    <string name="guide_seg_repeat_allow">Allow</string>
+    <string name="guide_sandbox_reset">Reset to current settings</string>
+    <string name="guide_sandbox_apply">Apply to real settings</string>
+    <string name="guide_sandbox_applied_toast">Applied sandbox switches to your settings</string>
+
+    <string name="guide_pipeline_title">4-Gate Call Decision Pipeline</string>
+    <string name="guide_action_replay_anim">Replay</string>
+
+    <string name="guide_gate1_title">Gate 1 · Personal Local Gates</string>
+    <string name="guide_gate2_title">Gate 2 · Caller Identity Lookup</string>
+    <string name="guide_gate3_title">Gate 3 · Location, Tag &amp; Community</string>
+    <string name="guide_gate4_title">Gate 4 · Final Ring or Reject Action</string>
+
+    <string name="guide_sub_contacts">Contacts</string>
+    <string name="guide_sub_num_white">Number Allow</string>
+    <string name="guide_sub_num_black">Number Block</string>
+    <string name="guide_sub_intl">International</string>
+    <string name="guide_sub_stranger">Unknown Mode</string>
+    <string name="guide_sub_online">Online Query</string>
+    <string name="guide_sub_mast_db">Local mast.db</string>
+    <string name="guide_sub_loc_rule">Location Rules</string>
+    <string name="guide_sub_tag_rule">Tag Rules</string>
+    <string name="guide_sub_hub_id">Official Identity</string>
+    <string name="guide_sub_community">Community Switches</string>
+    <string name="guide_sub_force_block">Force Block</string>
+    <string name="guide_sub_repeat_window">Repeat Window</string>
+    <string name="guide_sub_handling">Handling Mode</string>
+
+    <string name="guide_badge_passed_next">No match · Next</string>
+    <string name="guide_badge_allow">Allowed</string>
+    <string name="guide_badge_intercept">Flagged to screen</string>
+    <string name="guide_badge_skipped">Short-circuited</string>
+    <string name="guide_badge_lookup_online">Online hit</string>
+    <string name="guide_badge_lookup_fallback">Offline fallback</string>
+    <string name="guide_badge_lookup_offline">Offline DB only</string>
+    <string name="guide_badge_final_ring">Rings normally</string>
+    <string name="guide_badge_final_warn">Rings with warning</string>
+    <string name="guide_badge_final_silent">Silenced</string>
+    <string name="guide_badge_final_reject">Rejected</string>
+
+    <string name="guide_detail_skipped">Decided by an earlier gate; this gate is skipped.</string>
+    <string name="guide_g1_contacts_hit">Caller is in Contacts — allowed immediately with highest priority without database or network lookup.</string>
+    <string name="guide_g1_num_white_hit">Matched local Number Allowlist — allowed immediately, skipping all later location/tag blocklists and spam checks.</string>
+    <string name="guide_g1_num_black_hit">Matched local Number Blocklist — skips lookup and jumps straight to Gate 4 for handling.</string>
+    <string name="guide_g1_intl_hit">Explicit international number — skips domestic spam lookup and allows the call.</string>
+    <string name="guide_g1_stranger_hit">Unknown Callers mode is active and number is not in Contacts/Allowlist — skips lookup and jumps to Gate 4.</string>
+    <string name="guide_g1_pass">No contact or number-level match, proceeding to Gate 2 for caller lookup.</string>
+
+    <string name="guide_g2_offline_only_hit">Online query is disabled; matched \"%1$s\" in local mast.db, proceeding to Gate 3.</string>
+    <string name="guide_g2_offline_only_miss">Online query is disabled and caller is not in local mast.db — allowed.</string>
+    <string name="guide_g2_online_ok">Started online-first query with parallel local mast.db pre-read; online response received, proceeding to Gate 3.</string>
+    <string name="guide_g2_fallback_hit">Online query timed out or failed — switched in 0ms to parallel local mast.db match (\"%1$s\"), proceeding to Gate 3.</string>
+    <string name="guide_g2_fail_open">Online query failed and local mast.db had no match — allowed safely (Fail Open).</string>
+
+    <string name="guide_g3_loc_white">Matched local Location Allowlist — overrides spam status and allows the call.</string>
+    <string name="guide_g3_loc_black">Matched local Location Blocklist — flagged for screening at Gate 4.</string>
+    <string name="guide_g3_tag_black">Tag \"%1$s\" matched local Tag Blocklist (higher priority than community normal) — proceeding to Gate 4.</string>
+    <string name="guide_g3_hub_identity">Matched official verified identity \"%1$s\" (pixel_text_hub) — allowed as legitimate service caller.</string>
+    <string name="guide_g3_tag_white">Flagged as \"%1$s\" but matched your local Tag Allowlist — allowed.</string>
+    <string name="guide_g3_comm_normal_allow">Provider flagged \"%1$s\", but \"Trust community normal\" is enabled and active — overridden to allow.</string>
+    <string name="guide_g3_spam_comm_normal_off">Provider flagged \"%1$s\" (community normal is active, but \"Trust community normal\" switch is off) — proceeding to Gate 4.</string>
+    <string name="guide_g3_spam_hit">Identified as spam \"%1$s\" — proceeding to Gate 4 to decide ring, silence, or reject.</string>
+    <string name="guide_g3_comm_spam_block">Community spam is active and \"Block community spam\" is enabled — proceeding to Gate 4.</string>
+    <string name="guide_g3_comm_spam_off">Community spam is active, but \"Block community spam\" is off by default — allowed with label hint only.</string>
+    <string name="guide_g3_clean">No blocklist match and no spam flag — allowed normally.</string>
+
+    <string name="guide_g4_force_block">Blocklist entry has \"Force block\" enabled — bypasses normal strategy and repeat-call protection to reject immediately!</string>
+    <string name="guide_g4_repeat_allow">Flagged for screening, but caller redialed within the repeat window and repeat strategy is \"Allow\" — rings normally.</string>
+    <string name="guide_g4_repeat_silence">Repeat call within window with \"Silence\" strategy — screen shows incoming call without ringing.</string>
+    <string name="guide_g4_block">Current strategy is \"Reject call\" — call is declined automatically and logged as blocked.</string>
+    <string name="guide_g4_silence">Current strategy is \"Silence\" — call is not rejected, but ringtone and vibration are muted.</string>
+    <string name="guide_g4_notify">Current strategy is \"Allow, notify only\": Note that the phone still rings normally and only displays the warning label!</string>
+
+    <string name="guide_outcome_title_ring">Final Outcome: Phone Rings Normally</string>
+    <string name="guide_outcome_title_warn">Final Outcome: Phone Still Rings (Warning Only)</string>
+    <string name="guide_outcome_title_silent">Final Outcome: Silenced (Muted Ringtone)</string>
+    <string name="guide_outcome_title_reject">Final Outcome: Automatically Rejected</string>
+    <string name="guide_outcome_desc_ring">Incoming call proceeds normally with standard ringtone and vibration.</string>
+    <string name="guide_outcome_desc_warn">Incoming call screen appears and rings normally while showing the spam warning tag.</string>
+    <string name="guide_outcome_desc_silent">Call screen remains visible without ringtone or vibration, avoiding interruption.</string>
+    <string name="guide_outcome_desc_reject">Call is declined automatically in the background without ringing and saved to blocked history.</string>
+
+    <string name="guide_outcome_tip_notify_why">Want spam calls hung up automatically? Change \"Call handling strategy\" from \"Allow, notify only\" to \"Reject call\", or enable \"Force block\" on a blocklist rule.</string>
+    <string name="guide_outcome_tip_repeat_why">Want blocklisted callers rejected even when redialing? Enable \"Force block\" on that blocklist entry.</string>
+    <string name="guide_outcome_tip_comm_normal_why">With \"Trust community normal\" enabled, false-positive delivery/service numbers verified by the community ring normally.</string>
+    <string name="guide_outcome_tip_general">Tap any gate card above to inspect its check order, or flip sandbox switches to compare outcomes.</string>
+</resources>

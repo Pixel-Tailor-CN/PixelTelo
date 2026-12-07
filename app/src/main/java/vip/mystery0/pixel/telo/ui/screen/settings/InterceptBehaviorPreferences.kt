@@ -1,18 +1,30 @@
 package vip.mystery0.pixel.telo.ui.screen.settings
 
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.FactCheck
 import androidx.compose.material.icons.filled.Block
+import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.NotificationsNone
 import androidx.compose.material.icons.filled.Repeat
 import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material.icons.filled.Science
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Slider
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
@@ -21,7 +33,14 @@ import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
 import vip.mystery0.pixel.telo.R
 import vip.mystery0.pixel.telo.data.preferences.CallHandlingStrategy
 import vip.mystery0.pixel.telo.data.query.QueryBackendState
@@ -36,6 +55,7 @@ fun InterceptBehaviorPreferences(
     backendState: QueryBackendState,
     contactsPermissionGranted: Boolean,
     onRequestContactsPermission: () -> Unit,
+    onOpenFlowGuide: () -> Unit = {},
 ) {
     // 弹窗固定打开时的模式，防止保存到另一套策略。
     var repeatWindowMode by remember { mutableStateOf<Boolean?>(null) }
@@ -66,71 +86,75 @@ fun InterceptBehaviorPreferences(
     )
 
     SettingsSection(title = stringResource(R.string.setting_group_intercept_behavior)) {
-        Text(stringResource(
-            if (strangerMode) R.string.stranger_rule_priority_explanation else R.string.rule_priority_explanation
-        ), style = MaterialTheme.typography.bodySmall)
+        InterceptFlowGuideBannerCard(onClick = onOpenFlowGuide)
+        Text(
+            stringResource(
+                if (strangerMode) R.string.stranger_rule_priority_explanation else R.string.rule_priority_explanation
+            ),
+            style = MaterialTheme.typography.bodySmall,
+        )
         SettingsGroup(
             rows = listOf(
-            SettingsRowItem("stranger-calls-enabled") { modifier ->
-                SettingsSwitchRow(
-                    modifier = modifier,
-                    title = stringResource(R.string.setting_stranger_calls),
-                    summary = stringResource(
-                        if (contactsPermissionGranted) R.string.setting_stranger_calls_summary
-                        else R.string.setting_stranger_permission_required
-                    ),
-                    checked = strangerMode,
-                    icon = Icons.Default.Block,
-                    onCheckedChange = { enabled ->
-                        if (enabled && !contactsPermissionGranted) onRequestContactsPermission()
-                        else viewModel.updateStrangerCallsEnabled(enabled)
-                    },
-                )
-            },
-            SettingsRowItem("call-handling-strategy") { modifier ->
-                SettingsChoiceRow(
-                    modifier = modifier,
-                    value = firstStrategy,
-                    options = CallHandlingStrategy.entries,
-                    onValueChange = { strategy ->
-                        if (strangerMode) viewModel.updateStrangerFirstCallStrategy(strategy)
-                        else viewModel.updateCallHandlingStrategy(strategy)
-                    },
-                    title = stringResource(
-                        if (strangerMode) R.string.setting_stranger_first_call else R.string.setting_call_handling_strategy
-                    ),
-                    summary = stringResource(
-                        if (strangerMode) R.string.setting_stranger_first_summary else R.string.setting_call_handling_summary,
-                        stringResource(firstStrategy.labelRes()),
-                    ),
-                    icon = Icons.Default.NotificationsNone,
-                    optionContent = { strategy ->
-                        Text(stringResource(strategy.labelRes()))
-                    },
-                )
-            },
-            SettingsRowItem("community-block") { modifier ->
-                SettingsSwitchRow(
-                    modifier = modifier,
-                    title = stringResource(R.string.community_block_setting),
-                    summary = if (strangerMode) stringResource(R.string.stranger_community_inactive) else communitySummary,
-                    checked = blockCommunity,
-                    icon = Icons.Default.Block,
-                    enabled = communityBlockEnabled && !strangerMode,
-                    onCheckedChange = viewModel::updateBlockCommunityReports,
-                )
-            },
-            SettingsRowItem("community-trust-normal") { modifier ->
-                SettingsSwitchRow(
-                    modifier = modifier,
-                    title = stringResource(R.string.community_trust_normal_setting),
-                    summary = if (strangerMode) stringResource(R.string.stranger_community_inactive) else communityNormalSummary,
-                    checked = trustCommunityNormal,
-                    icon = Icons.AutoMirrored.Filled.FactCheck,
-                    enabled = communityBlockEnabled && !strangerMode,
-                    onCheckedChange = viewModel::updateTrustCommunityNormal,
-                )
-            },
+                SettingsRowItem("stranger-calls-enabled") { modifier ->
+                    SettingsSwitchRow(
+                        modifier = modifier,
+                        title = stringResource(R.string.setting_stranger_calls),
+                        summary = stringResource(
+                            if (contactsPermissionGranted) R.string.setting_stranger_calls_summary
+                            else R.string.setting_stranger_permission_required
+                        ),
+                        checked = strangerMode,
+                        icon = Icons.Default.Block,
+                        onCheckedChange = { enabled ->
+                            if (enabled && !contactsPermissionGranted) onRequestContactsPermission()
+                            else viewModel.updateStrangerCallsEnabled(enabled)
+                        },
+                    )
+                },
+                SettingsRowItem("call-handling-strategy") { modifier ->
+                    SettingsChoiceRow(
+                        modifier = modifier,
+                        value = firstStrategy,
+                        options = CallHandlingStrategy.entries,
+                        onValueChange = { strategy ->
+                            if (strangerMode) viewModel.updateStrangerFirstCallStrategy(strategy)
+                            else viewModel.updateCallHandlingStrategy(strategy)
+                        },
+                        title = stringResource(
+                            if (strangerMode) R.string.setting_stranger_first_call else R.string.setting_call_handling_strategy
+                        ),
+                        summary = stringResource(
+                            if (strangerMode) R.string.setting_stranger_first_summary else R.string.setting_call_handling_summary,
+                            stringResource(firstStrategy.labelRes()),
+                        ),
+                        icon = Icons.Default.NotificationsNone,
+                        optionContent = { strategy ->
+                            Text(stringResource(strategy.labelRes()))
+                        },
+                    )
+                },
+                SettingsRowItem("community-block") { modifier ->
+                    SettingsSwitchRow(
+                        modifier = modifier,
+                        title = stringResource(R.string.community_block_setting),
+                        summary = if (strangerMode) stringResource(R.string.stranger_community_inactive) else communitySummary,
+                        checked = blockCommunity,
+                        icon = Icons.Default.Block,
+                        enabled = communityBlockEnabled && !strangerMode,
+                        onCheckedChange = viewModel::updateBlockCommunityReports,
+                    )
+                },
+                SettingsRowItem("community-trust-normal") { modifier ->
+                    SettingsSwitchRow(
+                        modifier = modifier,
+                        title = stringResource(R.string.community_trust_normal_setting),
+                        summary = if (strangerMode) stringResource(R.string.stranger_community_inactive) else communityNormalSummary,
+                        checked = trustCommunityNormal,
+                        icon = Icons.AutoMirrored.Filled.FactCheck,
+                        enabled = communityBlockEnabled && !strangerMode,
+                        onCheckedChange = viewModel::updateTrustCommunityNormal,
+                    )
+                },
             ),
         )
     }
@@ -138,43 +162,43 @@ fun InterceptBehaviorPreferences(
     SettingsSection(title = stringResource(R.string.setting_group_repeat_calls)) {
         SettingsGroup(
             rows = listOf(
-            SettingsRowItem("repeat-strategy") { modifier ->
-                if (strangerMode) {
-                    SettingsChoiceRow(
+                SettingsRowItem("repeat-strategy") { modifier ->
+                    if (strangerMode) {
+                        SettingsChoiceRow(
+                            modifier = modifier,
+                            value = viewModel.strangerCallPolicy.repeatCall,
+                            options = CallHandlingStrategy.entries,
+                            onValueChange = viewModel::updateStrangerRepeatCallStrategy,
+                            title = stringResource(R.string.setting_stranger_repeat_call),
+                            summary = stringResource(viewModel.strangerCallPolicy.repeatCall.labelRes()),
+                            icon = Icons.Default.Repeat,
+                            optionContent = { Text(stringResource(it.labelRes())) },
+                        )
+                    } else SettingsChoiceRow(
                         modifier = modifier,
-                        value = viewModel.strangerCallPolicy.repeatCall,
-                        options = CallHandlingStrategy.entries,
-                        onValueChange = viewModel::updateStrangerRepeatCallStrategy,
-                        title = stringResource(R.string.setting_stranger_repeat_call),
-                        summary = stringResource(viewModel.strangerCallPolicy.repeatCall.labelRes()),
+                        value = viewModel.repeatCallStrategy,
+                        options = RepeatCallStrategy.entries,
+                        onValueChange = viewModel::updateRepeatCallStrategy,
+                        title = stringResource(R.string.setting_repeat_call_strategy),
+                        summary = stringResource(viewModel.repeatCallStrategy.labelRes()),
                         icon = Icons.Default.Repeat,
-                        optionContent = { Text(stringResource(it.labelRes())) },
+                        optionContent = { strategy ->
+                            Text(stringResource(strategy.labelRes()))
+                        },
                     )
-                } else SettingsChoiceRow(
-                    modifier = modifier,
-                    value = viewModel.repeatCallStrategy,
-                    options = RepeatCallStrategy.entries,
-                    onValueChange = viewModel::updateRepeatCallStrategy,
-                    title = stringResource(R.string.setting_repeat_call_strategy),
-                    summary = stringResource(viewModel.repeatCallStrategy.labelRes()),
-                    icon = Icons.Default.Repeat,
-                    optionContent = { strategy ->
-                        Text(stringResource(strategy.labelRes()))
-                    },
-                )
-            },
-            SettingsRowItem("repeat-window") { modifier ->
-                SettingsItemRow(
-                    modifier = modifier,
-                    title = stringResource(R.string.setting_repeat_call_window),
-                    summary = stringResource(
-                        R.string.setting_repeat_call_window_summary,
-                        windowMinutes,
-                    ),
-                    icon = Icons.Default.Schedule,
-                    onClick = { repeatWindowMode = strangerMode },
-                )
-            },
+                },
+                SettingsRowItem("repeat-window") { modifier ->
+                    SettingsItemRow(
+                        modifier = modifier,
+                        title = stringResource(R.string.setting_repeat_call_window),
+                        summary = stringResource(
+                            R.string.setting_repeat_call_window_summary,
+                            windowMinutes,
+                        ),
+                        icon = Icons.Default.Schedule,
+                        onClick = { repeatWindowMode = strangerMode },
+                    )
+                },
             ),
         )
     }
@@ -182,25 +206,25 @@ fun InterceptBehaviorPreferences(
     SettingsSection(title = stringResource(R.string.setting_group_records_and_checks)) {
         SettingsGroup(
             rows = listOf(
-            SettingsRowItem("always-record") { modifier ->
-                SettingsSwitchRow(
-                    modifier = modifier,
-                    title = stringResource(R.string.setting_always_record),
-                    summary = stringResource(R.string.setting_always_record_summary),
-                    checked = viewModel.alwaysRecord,
-                    icon = Icons.AutoMirrored.Filled.FactCheck,
-                    onCheckedChange = viewModel::updateAlwaysRecord,
-                )
-            },
-            SettingsRowItem("test-intercept") { modifier ->
-                SettingsItemRow(
-                    modifier = modifier,
-                    title = stringResource(R.string.title_test_intercept),
-                    summary = stringResource(R.string.summary_test_intercept),
-                    icon = Icons.Default.Science,
-                    onClick = viewModel::showTestDialog,
-                )
-            },
+                SettingsRowItem("always-record") { modifier ->
+                    SettingsSwitchRow(
+                        modifier = modifier,
+                        title = stringResource(R.string.setting_always_record),
+                        summary = stringResource(R.string.setting_always_record_summary),
+                        checked = viewModel.alwaysRecord,
+                        icon = Icons.AutoMirrored.Filled.FactCheck,
+                        onCheckedChange = viewModel::updateAlwaysRecord,
+                    )
+                },
+                SettingsRowItem("test-intercept") { modifier ->
+                    SettingsItemRow(
+                        modifier = modifier,
+                        title = stringResource(R.string.title_test_intercept),
+                        summary = stringResource(R.string.summary_test_intercept),
+                        icon = Icons.Default.Science,
+                        onClick = viewModel::showTestDialog,
+                    )
+                },
             ),
         )
     }
@@ -247,6 +271,64 @@ fun InterceptBehaviorPreferences(
                 }
             },
         )
+    }
+}
+
+@Composable
+private fun InterceptFlowGuideBannerCard(
+    onClick: () -> Unit,
+) {
+    Surface(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(24.dp))
+            .clickable(onClick = onClick),
+        shape = RoundedCornerShape(24.dp),
+        color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.65f),
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 14.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            Image(
+                painter = painterResource(R.drawable.ill_intercept_flow_guide),
+                contentDescription = null,
+                contentScale = ContentScale.Fit,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(82.dp),
+            )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Column(
+                    modifier = Modifier.weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(2.dp),
+                ) {
+                    Text(
+                        text = stringResource(R.string.entry_intercept_flow_guide_title),
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.onSecondaryContainer,
+                    )
+                    Text(
+                        text = stringResource(R.string.entry_intercept_flow_guide_summary),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSecondaryContainer.copy(alpha = 0.8f),
+                    )
+                }
+                Icon(
+                    imageVector = Icons.Default.ChevronRight,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.onSecondaryContainer,
+                    modifier = Modifier.size(22.dp),
+                )
+            }
+        }
     }
 }
 

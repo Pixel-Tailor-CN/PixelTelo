@@ -7,30 +7,32 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.HelpOutline
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Shape
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.platform.ClipEntry
 import androidx.compose.ui.platform.LocalClipboard
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.unit.dp
-import kotlinx.coroutines.launch
-import vip.mystery0.pixel.telo.R
-import vip.mystery0.pixel.telo.data.entity.BlockedCall
-import vip.mystery0.pixel.telo.data.entity.ResultType
-import vip.mystery0.pixel.telo.data.entity.FeedbackStatus
-import vip.mystery0.pixel.telo.data.query.OFFICIAL_BACKEND_ID
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.time.format.FormatStyle
+import kotlinx.coroutines.launch
+import vip.mystery0.pixel.telo.R
+import vip.mystery0.pixel.telo.data.entity.BlockedCall
+import vip.mystery0.pixel.telo.data.entity.FeedbackStatus
+import vip.mystery0.pixel.telo.data.entity.ResultType
+import vip.mystery0.pixel.telo.data.query.OFFICIAL_BACKEND_ID
 
 /** 详情只组织展示层级，操作通过插槽连接原有业务流程。 */
 @Composable
@@ -44,6 +46,7 @@ fun CallDetailContent(
     reporting: @Composable () -> Unit,
     reportingAction: @Composable () -> Unit,
     recordActions: @Composable () -> Unit,
+    onReplayFlow: (() -> Unit)? = null,
 ) {
     val clipboard = LocalClipboard.current
     val scope = rememberCoroutineScope()
@@ -72,7 +75,34 @@ fun CallDetailContent(
                 color = MaterialTheme.colorScheme.onSurfaceVariant)
             Text(timestamp, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
-        DetailSection(stringResource(R.string.detail_result), emphasized = true) {
+        DetailSection(
+            title = stringResource(R.string.detail_result),
+            emphasized = true,
+            titleAction = if (onReplayFlow != null) {
+                {
+                    CompositionLocalProvider(LocalMinimumInteractiveComponentSize provides 32.dp) {
+                        TextButton(
+                            onClick = onReplayFlow,
+                            modifier = Modifier.heightIn(min = 28.dp),
+                            contentPadding = PaddingValues(horizontal = 6.dp, vertical = 2.dp),
+                        ) {
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Outlined.HelpOutline,
+                                contentDescription = null,
+                                modifier = Modifier.size(16.dp),
+                            )
+                            Spacer(Modifier.width(4.dp))
+                            Text(
+                                text = stringResource(R.string.action_replay_call_flow),
+                                style = MaterialTheme.typography.labelLarge,
+                            )
+                        }
+                    }
+                }
+            } else {
+                null
+            },
+        ) {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -146,6 +176,7 @@ private fun DetailSection(
     title: String? = null,
     emphasized: Boolean = false,
     shape: Shape = MaterialTheme.shapes.large,
+    titleAction: (@Composable () -> Unit)? = null,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     Surface(
@@ -154,8 +185,19 @@ private fun DetailSection(
         color = if (emphasized) MaterialTheme.colorScheme.surfaceContainerHigh else MaterialTheme.colorScheme.surfaceContainerLowest,
     ) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            if (title != null) {
-                Text(title, style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            if (title != null || titleAction != null) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    if (title != null) {
+                        Text(title, style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    } else {
+                        Spacer(Modifier.weight(1f))
+                    }
+                    titleAction?.invoke()
+                }
             }
             content()
         }

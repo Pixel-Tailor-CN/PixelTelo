@@ -91,6 +91,7 @@ import vip.mystery0.pixel.telo.ui.components.NumberRuleConfirmation
 import vip.mystery0.pixel.telo.ui.components.NumberQuickActions
 import vip.mystery0.pixel.telo.ui.components.EmptyState
 import vip.mystery0.pixel.telo.ui.components.WarningCard
+import vip.mystery0.pixel.telo.ui.guide.InterceptReplaySeed
 import vip.mystery0.pixel.telo.ui.util.PermissionUtils
 import java.time.Instant
 import java.time.LocalDate
@@ -123,6 +124,7 @@ fun HomeScreen(
     onNavigateToSettings: (vip.mystery0.pixel.telo.ui.screen.settings.SettingsCategory) -> Unit,
     onNavigateToSourceSettings: () -> Unit,
     onNavigateToSelfHostedSettings: () -> Unit,
+    onReplayCallFlow: (InterceptReplaySeed) -> Unit = {},
 ) {
     val context = LocalContext.current
     val blockedCallItems = viewModel.blockedCallItems.collectAsLazyPagingItems()
@@ -561,6 +563,32 @@ fun HomeScreen(
                             },
                             onRetryForToken = { viewModel.retryNetworkQuery(call) },
                         )
+                    },
+                    onReplayFlow = {
+                        val tagBlack = label != null && blackList.any { entry ->
+                            entry.tagMatch && !entry.locationMatch && (
+                                if (entry.tagContains) label.contains(entry.phoneNumber)
+                                else entry.phoneNumber == label
+                            )
+                        }
+                        val tagWhite = label != null && whiteList.any { entry ->
+                            entry.tagMatch && !entry.locationMatch && (
+                                if (entry.tagContains) label.contains(entry.phoneNumber)
+                                else entry.phoneNumber == label
+                            )
+                        }
+                        val seed = InterceptReplaySeed.from(
+                            context = context,
+                            call = call,
+                            hasContact = !contactName.isNullOrBlank(),
+                            inNumberWhitelist = whiteListEntry != null,
+                            inNumberBlacklist = blackListEntry != null,
+                            forceBlock = blackListEntry?.forceBlock == true,
+                            inTagWhitelist = tagWhite,
+                            inTagBlacklist = tagBlack,
+                        )
+                        viewModel.closeQuickAdd()
+                        onReplayCallFlow(seed)
                     },
                     recordActions = {
                         CallRecordActions(
