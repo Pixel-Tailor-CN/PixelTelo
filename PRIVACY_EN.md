@@ -1,8 +1,8 @@
 # Pixel Telo Privacy Policy
 
-**Updated: November 8, 2026**
+**Updated: December 7, 2026**
 
-This policy describes the current Pixel Telo client. Number identification starts locally. Real-time lookup, official offline synchronization, quality feedback, and community reports have separate purposes.
+This policy describes the current Pixel Telo client. Contact checks, local rules, and policy gates run locally first. Real-time lookup, official offline synchronization, quality feedback, and community reports have separate purposes.
 
 ## 1. Permissions and local access
 
@@ -26,7 +26,7 @@ System screening and Directory callbacks supply numbers. Outgoing calls can also
 
 - **Processing records:** Depending on settings and results, numbers, times, result types, remarks, source labels, province/city information, query durations, and query backend. Online records may also contain official feedback credentials, expiry information, use states, and historical community snapshots.
 - **User rules and labels:** Numbers, prefixes, source-label or location rules, remarks, matching and force-block options, and separate local number labels.
-- **Offline database:** Identification data and version information downloaded through the official synchronization channel. Offline lookups do not send the queried number to a server.
+- **Offline databases:** Offline number identification data, the optional offline phone location database, and version metadata downloaded through the official synchronization channel. Offline lookups, local region lookups, and the interactive screening walkthrough run entirely on-device without sending numbers to a server.
 - **Support and rating prompt state:** First foreground use, up to five qualifying sessions, up to three active dates, last counted and first displayed times, and dismissal state are stored only for this installation. Sessions require ten foreground seconds, at least thirty minutes apart; background calls and call contents are not counted. This state is never uploaded, backed up or transferred.
 - **Preferences:** Multiple blocking, timeout, source-order, display, notification, vibration, and update-interval settings.
 - **Self-hosted configuration:** Service address, TLS mode, SPKI pin, instance identity, and verification state. Tokens are encrypted using Android Keystore AES-GCM, stored separately, and excluded from system backup and device transfer.
@@ -38,17 +38,17 @@ Temporary downloads are stored in app-private storage for verification and datab
 
 ### Real-time lookup
 
-When permitted by contact checks, user rules, international-number gating, local-first lookup, and network settings, `POST /api/v2/query` sends a normalized number and source list. `GET /api/v2/sources` obtains available sources. A manual retry is a user-requested action.
+When permitted by contact checks, number rules, international-number gating, non-contact screening mode, and network settings, the app performs online lookup: the official service uses `POST /api/v3/query` (sending a normalized number, source list, and community screening preferences while pre-reading the local offline database in parallel as a timeout/offline fallback), and self-hosted services use `POST /api/v2/query` (sending a normalized number and source list). `GET /api/v2/sources` obtains available sources. A manual retry is a user-requested action.
 
 The default address is `https://pixeltelo.api.mystery0.vip/`. Users may explicitly pair and enable their own HTTPS service. Self-hosted requests include that service's Bearer token. A self-hosted failure does not automatically forward the number to official real-time lookup. The selected service operator controls its own data handling; users should assess that operator before enabling it.
 
-Requests do not include contacts, contact names, recordings, device location, or hardware identifiers. Number location information comes from the lookup service, not device positioning.
+Requests do not include contacts, contact names, recordings, device location, or hardware identifiers. Number location information comes from the lookup service or the local offline location database, not device positioning.
 
 ### Official offline synchronization
 
-`GET /api/v1/sync/check` sends the current offline database version and returns update information. Data downloads require user confirmation. This channel always uses official synchronization and does not read self-hosted tokens or configuration.
+`GET /api/v2/sync/check` (falling back to `/api/v1/sync/check` when needed) sends the current offline number database and offline location database versions and returns update information. This channel always uses official synchronization and does not read self-hosted tokens or configuration.
 
-Automatic checks are disabled by default. When enabled, WorkManager checks at the selected interval, which defaults to 24 hours. Checks only notify about updates; they do not start downloads. Confirmed downloads run as separate WorkManager tasks.
+Automatic checks are disabled by default. When enabled, WorkManager checks at the selected interval, which defaults to 24 hours. Automatic database downloads are stored separately and disabled by default: when off, checks only notify about updates and downloads require user confirmation; only when both switches are explicitly enabled do separate WorkManager tasks automatically download and verify updates.
 
 ### Lookup quality feedback
 
@@ -56,9 +56,9 @@ Selecting an accurate or inaccurate result sends an existing feedback token and 
 
 ### Community reports and management
 
-After confirmation, `POST /api/v2/community/reports` sends the random installation identity and an existing official feedback token. The server associates the number through that token. The `list`, `withdraw`, and `delete` operations under that endpoint send the identity and the necessary cursor or report ID.
+After confirmation, `POST /api/v3/community/reports` sends the random installation identity, vote kind (`spam` or `normal`), and an existing official feedback token. The server associates the number through that token. The `list`, `withdraw`, and `delete` operations under that endpoint send the identity and the necessary cursor or report ID.
 
-Quality feedback and community reports are independent and do not automatically add a number to the blocklist. Report history is obtained from the official service. Deleting a local call record does not delete a server report. Active reports can be withdrawn; withdrawn history can be deleted when its state allows it. Administrative invalidation is separate from withdrawal, and deleting history does not remove a server restriction against reporting that number again.
+Quality feedback and community reports are independent and do not automatically add a number to the personal blocklist or allowlist. Report history is obtained from the official service. Deleting a local call record does not delete a server report. Active reports can be withdrawn; withdrawn history can be deleted when its state allows it. Administrative invalidation is separate from withdrawal, and deleting history does not remove a server restriction against reporting that number again.
 
 These network operations use HTTPS. Service operators receive the requests and connection metadata needed to serve them. This client policy does not promise retention periods for official or user-selected services that the client does not control.
 
