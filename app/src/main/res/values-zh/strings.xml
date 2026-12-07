@@ -605,4 +605,19 @@
     <string name="setting_location_overlay_offline_hint_action">去下载离线归属地库</string>
     <string name="setting_location_overlay_offline_hint_summary">下载约 2 MB 归属地库后，离线、弱网及陌生来电模式也能秒出归属地悬浮窗</string>
     <string name="setting_requires_network_or_location_db">需开启联网查询或下载离线归属地库</string>
+    <string name="setting_location_overlay_data_source">归属地来源</string>
+    <string name="location_overlay_source_local_first">本地归属地库优先（推荐离线秒出）</string>
+    <string name="location_overlay_source_online_first">在线优先，本地库兜底</string>
+    <string name="location_overlay_source_online_only">仅在线查询</string>
+    <string name="location_overlay_source_status_ready">%1$s · 本地库 %2$s</string>
+    <string name="location_overlay_source_status_missing">%1$s · 本地库未下载</string>
+    <string name="title_overlay_require_location_db">需先下载离线归属地库</string>
+    <string name="msg_overlay_require_location_db">当前设置需要本地离线归属地库（约 2 MB）才能显示归属地悬浮窗。下载安装完成后将自动开启“显示归属地”。</string>
+    <string name="title_overlay_recommend_location_db">推荐下载离线归属地库</string>
+    <string name="msg_overlay_recommend_location_db">下载本地离线归属地库（约 2 MB）后，弱网、断网、陌生来电等场景也能毫秒级显示归属地悬浮窗；你也可以暂不下载，仅使用在线归属地。</string>
+    <string name="action_download_now">立即下载</string>
+    <string name="action_enable_online_only">暂不下载，仅在线开启</string>
+    <string name="title_overlay_permission_needed">需要悬浮窗权限</string>
+    <string name="msg_overlay_permission_needed">开启归属地悬浮窗需要先授予“显示在其他应用的上层”权限，请前往系统设置授权。</string>
+    <string name="action_go_authorize">去授权</string>
 </resources>

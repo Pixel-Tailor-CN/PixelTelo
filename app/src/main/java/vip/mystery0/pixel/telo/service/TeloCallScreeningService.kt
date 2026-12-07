@@ -34,6 +34,7 @@ import vip.mystery0.pixel.telo.data.repository.LocalNumberLabelRepository
 import vip.mystery0.pixel.telo.data.repository.PhoneLocationRepository
 import vip.mystery0.pixel.telo.data.repository.SpamNumberRepository
 import vip.mystery0.pixel.telo.receiver.QueryFeedbackNotifier
+import vip.mystery0.pixel.telo.viewmodel.LocationOverlayDataSource
 import vip.mystery0.pixel.telo.viewmodel.RepeatCallStrategy
 import vip.mystery0.pixel.telo.viewmodel.SettingViewModel
 
@@ -309,9 +310,17 @@ class TeloCallScreeningService : CallScreeningService(), KoinComponent {
     ) {
         val localLocationReady = phoneLocationRepository.isDatabaseReady.value
         val onlineQueryAllowed = !prefs.getBoolean(SettingViewModel.KEY_NO_NETWORK_QUERY, false)
+        val dataSource = prefs.getString(SettingViewModel.KEY_LOCATION_OVERLAY_DATA_SOURCE, null)
+            ?.let { runCatching { LocationOverlayDataSource.valueOf(it) }.getOrNull() }
+            ?: LocationOverlayDataSource.ONLINE_FIRST
+        val sourceAvailable = when (dataSource) {
+            LocationOverlayDataSource.LOCAL_FIRST -> localLocationReady
+            LocationOverlayDataSource.ONLINE_FIRST -> onlineQueryAllowed || localLocationReady
+            LocationOverlayDataSource.ONLINE_ONLY -> onlineQueryAllowed
+        }
         if (!CallPostProcessingCoordinator.mayShowOverlay(session) || decision.rejected ||
             !prefs.getBoolean(SettingViewModel.KEY_SHOW_LOCATION_OVERLAY, false) ||
-            (!onlineQueryAllowed && !localLocationReady) ||
+            !sourceAvailable ||
             !Settings.canDrawOverlays(applicationContext)
         ) return
         val label = if (localNumberLabelPreferences.enabled.value) {
@@ -319,18 +328,32 @@ class TeloCallScreeningService : CallScreeningService(), KoinComponent {
                 localNumberLabelRepository.find(number)?.label
             }
         } else null
-        // Gate 1 短路放行或纯离线/超时未拿到在线归属地时，使用本地归属地库毫秒级补全悬浮窗展示。
-        val effectiveResult = if (decision.result.locationInfo == null && localLocationReady) {
-            val localLocation = withTimeoutOrNull(LOCAL_LABEL_LOOKUP_TIMEOUT_MS) {
-                phoneLocationRepository.lookup(number)
+        val effectiveResult = when (dataSource) {
+            LocationOverlayDataSource.LOCAL_FIRST -> {
+                val localLocation = withTimeoutOrNull(LOCAL_LABEL_LOOKUP_TIMEOUT_MS) {
+                    phoneLocationRepository.lookup(number)
+                }
+                if (localLocation != null) {
+                    decision.result.copy(locationInfo = localLocation, locationLookupAttempted = true)
+                } else {
+                    decision.result
+                }
             }
-            if (localLocation != null) {
-                decision.result.copy(locationInfo = localLocation, locationLookupAttempted = true)
-            } else {
-                decision.result
+            LocationOverlayDataSource.ONLINE_FIRST -> {
+                if (decision.result.locationInfo == null && localLocationReady) {
+                    val localLocation = withTimeoutOrNull(LOCAL_LABEL_LOOKUP_TIMEOUT_MS) {
+                        phoneLocationRepository.lookup(number)
+                    }
+                    if (localLocation != null) {
+                        decision.result.copy(locationInfo = localLocation, locationLookupAttempted = true)
+                    } else {
+                        decision.result
+                    }
+                } else {
+                    decision.result
+                }
             }
-        } else {
-            decision.result
+            LocationOverlayDataSource.ONLINE_ONLY -> decision.result
         }
         incomingCallOverlay.show(number, effectiveResult, label, session)
     }

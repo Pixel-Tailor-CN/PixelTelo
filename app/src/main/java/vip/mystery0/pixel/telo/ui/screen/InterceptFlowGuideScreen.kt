@@ -116,6 +116,7 @@ import vip.mystery0.pixel.telo.ui.guide.InterceptSimulationResult
 import vip.mystery0.pixel.telo.ui.guide.SimulatedCallProfile
 import vip.mystery0.pixel.telo.ui.guide.SubCheckState
 import vip.mystery0.pixel.telo.ui.util.rememberPermissionRequester
+import vip.mystery0.pixel.telo.viewmodel.LocationOverlayDataSource
 import vip.mystery0.pixel.telo.viewmodel.RepeatCallStrategy
 import vip.mystery0.pixel.telo.viewmodel.SettingViewModel
 
@@ -445,7 +446,8 @@ fun InterceptFlowGuideScreen(
                 simulation = simulation,
                 sandbox = sandbox,
                 profile = activeProfile,
-                localLocationReady = settingViewModel.isLocationDbReady,
+                localLocationReady = settingViewModel.isLocationDbReady &&
+                    settingViewModel.locationOverlayDataSource != LocationOverlayDataSource.ONLINE_ONLY,
             )
         } else {
             null

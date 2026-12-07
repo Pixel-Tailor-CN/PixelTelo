@@ -89,6 +89,13 @@ enum class LocationOverlayStyle {
     MINIMAL,
 }
 
+/** 来电归属地悬浮窗的归属地数据来源策略。 */
+enum class LocationOverlayDataSource {
+    LOCAL_FIRST,
+    ONLINE_FIRST,
+    ONLINE_ONLY,
+}
+
 /**
  * 自建查询服务 Dialog 的非敏感草稿。
  *
@@ -117,6 +124,7 @@ class SettingViewModel : ViewModel(), KoinComponent {
         const val KEY_LOCATION_OVERLAY_DISPLAY_MODE = "location_overlay_display_mode"
         const val KEY_LOCATION_OVERLAY_DURATION_SECONDS = "location_overlay_duration_seconds"
         const val KEY_LOCATION_OVERLAY_STYLE = "location_overlay_style"
+        const val KEY_LOCATION_OVERLAY_DATA_SOURCE = "location_overlay_data_source"
         const val KEY_ALLOW_REPEAT_CALL = "allow_repeat_call"
         const val KEY_REPEAT_CALL_STRATEGY = "repeat_call_strategy"
         const val KEY_REPEAT_CALL_WINDOW_MINUTES = "repeat_call_window_minutes"
@@ -246,7 +254,7 @@ class SettingViewModel : ViewModel(), KoinComponent {
 
     fun updateNoNetworkQuery(enabled: Boolean) {
         noNetworkQuery = enabled
-        val disableOverlay = enabled && !isLocationDbReady
+        val disableOverlay = enabled && !locationOverlayAvailable
         prefs.edit {
             putBoolean(KEY_NO_NETWORK_QUERY, enabled)
             if (disableOverlay) {
@@ -352,17 +360,39 @@ class SettingViewModel : ViewModel(), KoinComponent {
     var isLocationDbReady by mutableStateOf(phoneLocationRepository.isDatabaseReady.value)
         private set
 
+    var locationOverlayDataSource by mutableStateOf(readLocationOverlayDataSource())
+        private set
+
+    fun updateLocationOverlayDataSource(source: LocationOverlayDataSource) {
+        locationOverlayDataSource = source
+        prefs.edit { putString(KEY_LOCATION_OVERLAY_DATA_SOURCE, source.name) }
+        if (showLocationOverlay && !locationOverlayAvailable) {
+            showLocationOverlay = false
+            prefs.edit { putBoolean(KEY_SHOW_LOCATION_OVERLAY, false) }
+        }
+    }
+
     val locationOverlayAvailable: Boolean
-        get() = !noNetworkQuery || isLocationDbReady
+        get() = when (locationOverlayDataSource) {
+            LocationOverlayDataSource.LOCAL_FIRST -> isLocationDbReady
+            LocationOverlayDataSource.ONLINE_FIRST -> !noNetworkQuery || isLocationDbReady
+            LocationOverlayDataSource.ONLINE_ONLY -> !noNetworkQuery
+        }
 
     var showLocationOverlay by mutableStateOf(
-        prefs.getBoolean(KEY_SHOW_LOCATION_OVERLAY, false) && (!noNetworkQuery || phoneLocationRepository.isDatabaseReady.value)
+        prefs.getBoolean(KEY_SHOW_LOCATION_OVERLAY, false) && locationOverlayAvailable
     )
 
     fun updateShowLocationOverlay(enabled: Boolean) {
         val effectiveEnabled = enabled && locationOverlayAvailable
         showLocationOverlay = effectiveEnabled
         prefs.edit { putBoolean(KEY_SHOW_LOCATION_OVERLAY, effectiveEnabled) }
+    }
+
+    private fun readLocationOverlayDataSource(): LocationOverlayDataSource {
+        return prefs.getString(KEY_LOCATION_OVERLAY_DATA_SOURCE, null)?.let {
+            runCatching { LocationOverlayDataSource.valueOf(it) }.getOrNull()
+        } ?: LocationOverlayDataSource.ONLINE_FIRST
     }
 
     var locationOverlayDisplayMode by mutableStateOf(readLocationOverlayDisplayMode())
@@ -537,6 +567,7 @@ class SettingViewModel : ViewModel(), KoinComponent {
         private set
     var locationDownloadProgress by mutableFloatStateOf(0f)
         private set
+    private var pendingEnableOverlayAfterLocationDownload = false
     fun hideLocationDownloadProgress() { showLocationDownloadProgress = false }
 
     init {
@@ -561,9 +592,21 @@ class SettingViewModel : ViewModel(), KoinComponent {
         viewModelScope.launch {
             phoneLocationRepository.isDatabaseReady.collect { ready ->
                 isLocationDbReady = ready
-                if (ready && prefs.getBoolean(KEY_SHOW_LOCATION_OVERLAY, false)) {
-                    showLocationOverlay = true
-                } else if (!ready && noNetworkQuery) {
+                if (ready && (pendingEnableOverlayAfterLocationDownload ||
+                        prefs.getBoolean(KEY_SHOW_LOCATION_OVERLAY, false))
+                ) {
+                    if (pendingEnableOverlayAfterLocationDownload) {
+                        pendingEnableOverlayAfterLocationDownload = false
+                        if (locationOverlayDataSource == LocationOverlayDataSource.ONLINE_ONLY && noNetworkQuery) {
+                            locationOverlayDataSource = LocationOverlayDataSource.LOCAL_FIRST
+                            prefs.edit { putString(KEY_LOCATION_OVERLAY_DATA_SOURCE, LocationOverlayDataSource.LOCAL_FIRST.name) }
+                        }
+                        prefs.edit { putBoolean(KEY_SHOW_LOCATION_OVERLAY, true) }
+                    }
+                    if (locationOverlayAvailable) {
+                        showLocationOverlay = true
+                    }
+                } else if (!ready && !locationOverlayAvailable) {
                     showLocationOverlay = false
                 }
             }
@@ -582,10 +625,22 @@ class SettingViewModel : ViewModel(), KoinComponent {
                     (work?.progress?.getInt(PhoneLocationDownloadScheduler.KEY_PROGRESS, 0) ?: 0) / 100f
                 }
                 when (work?.state) {
-                    WorkInfo.State.SUCCEEDED -> syncStatusMessage =
-                        if (skipped) null else context.getString(R.string.msg_update_success)
-                    WorkInfo.State.FAILED, WorkInfo.State.CANCELLED ->
+                    WorkInfo.State.SUCCEEDED -> {
+                        if (!skipped && pendingEnableOverlayAfterLocationDownload) {
+                            pendingEnableOverlayAfterLocationDownload = false
+                            if (locationOverlayDataSource == LocationOverlayDataSource.ONLINE_ONLY && noNetworkQuery) {
+                                locationOverlayDataSource = LocationOverlayDataSource.LOCAL_FIRST
+                                prefs.edit { putString(KEY_LOCATION_OVERLAY_DATA_SOURCE, LocationOverlayDataSource.LOCAL_FIRST.name) }
+                            }
+                            showLocationOverlay = true
+                            prefs.edit { putBoolean(KEY_SHOW_LOCATION_OVERLAY, true) }
+                        }
+                        syncStatusMessage = if (skipped) null else context.getString(R.string.msg_update_success)
+                    }
+                    WorkInfo.State.FAILED, WorkInfo.State.CANCELLED -> {
+                        pendingEnableOverlayAfterLocationDownload = false
                         syncStatusMessage = context.getString(R.string.msg_update_failed)
+                    }
                     WorkInfo.State.ENQUEUED, WorkInfo.State.RUNNING, WorkInfo.State.BLOCKED ->
                         syncStatusMessage = null
                     null -> Unit
@@ -650,7 +705,10 @@ class SettingViewModel : ViewModel(), KoinComponent {
         }
     }
 
-    fun checkLocationUpdate() {
+    fun checkLocationUpdate(enableOverlayAfterInstall: Boolean = false) {
+        if (enableOverlayAfterInstall) {
+            pendingEnableOverlayAfterLocationDownload = true
+        }
         if (isLocationDownloading) {
             showLocationDownloadProgress = true
             return
@@ -673,9 +731,18 @@ class SettingViewModel : ViewModel(), KoinComponent {
                     showLocationUpdateDialog = response
                     syncStatusMessage = null
                 } else {
+                    if (enableOverlayAfterInstall && phoneLocationRepository.isDatabaseReady.value) {
+                        pendingEnableOverlayAfterLocationDownload = false
+                        updateShowLocationOverlay(true)
+                    } else if (enableOverlayAfterInstall) {
+                        pendingEnableOverlayAfterLocationDownload = false
+                    }
                     syncStatusMessage = context.getString(R.string.msg_already_latest_version)
                 }
             } catch (e: Exception) {
+                if (enableOverlayAfterInstall) {
+                    pendingEnableOverlayAfterLocationDownload = false
+                }
                 Log.w(TAG, "Error checking location update", e)
                 syncStatusMessage = context.getString(R.string.msg_check_update_failed, e.message)
             }
@@ -705,16 +772,18 @@ class SettingViewModel : ViewModel(), KoinComponent {
     }
 
     fun cancelLocationUpdate() {
+        pendingEnableOverlayAfterLocationDownload = false
         showLocationUpdateDialog = null
     }
 
     fun deleteLocationDatabase() {
+        pendingEnableOverlayAfterLocationDownload = false
         updateAutoDownloadUpdate(false)
         viewModelScope.launch {
             try {
                 PhoneLocationDownloadScheduler.cancel(context)
                 phoneLocationRepository.deleteDatabase()
-                if (noNetworkQuery) {
+                if (!locationOverlayAvailable) {
                     showLocationOverlay = false
                     prefs.edit { putBoolean(KEY_SHOW_LOCATION_OVERLAY, false) }
                 }

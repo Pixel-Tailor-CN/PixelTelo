@@ -1197,7 +1197,17 @@ fun SettingsScreen(
                                 callStateVibrationPermissionLauncher()
                             },
                         )
-                        LocationOverlayPreferences(viewModel)
+                        LocationOverlayPreferences(
+                            viewModel = viewModel,
+                            overlayPermissionGranted = overlayPermissionGranted,
+                            onRequestOverlayPermission = {
+                                val intent = Intent(
+                                    Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
+                                    "package:${context.packageName}".toUri()
+                                )
+                                overlayPermissionLauncher.launch(intent)
+                            },
+                        )
                     }
 
                     SettingsCategory.RECORDS_BACKUP ->

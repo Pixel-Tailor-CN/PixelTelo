@@ -89,7 +89,7 @@ fun OfflineDatabasePreferences(
                             title = stringResource(R.string.setting_offline_location_database),
                             summary = locationDatabaseSummary,
                             icon = Icons.Default.Map,
-                            onClick = viewModel::checkLocationUpdate,
+                            onClick = { viewModel.checkLocationUpdate() },
                         )
                     },
                 )

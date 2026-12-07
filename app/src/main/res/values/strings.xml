@@ -610,4 +610,19 @@
     <string name="setting_location_overlay_offline_hint_action">Download offline location DB</string>
     <string name="setting_location_overlay_offline_hint_summary">Download (~2 MB) to show region overlays even when offline, on weak networks, or in non-contact mode</string>
     <string name="setting_requires_network_or_location_db">Requires online lookup or offline location database</string>
+    <string name="setting_location_overlay_data_source">Region data source</string>
+    <string name="location_overlay_source_local_first">Local DB first (instant offline)</string>
+    <string name="location_overlay_source_online_first">Online first, local DB fallback</string>
+    <string name="location_overlay_source_online_only">Online lookup only</string>
+    <string name="location_overlay_source_status_ready">%1$s · Local DB %2$s</string>
+    <string name="location_overlay_source_status_missing">%1$s · Local DB not downloaded</string>
+    <string name="title_overlay_require_location_db">Offline location database required</string>
+    <string name="msg_overlay_require_location_db">Current settings require the local offline location database (~2 MB) to show the region overlay. Once installed, \"Show caller region\" will turn on automatically.</string>
+    <string name="title_overlay_recommend_location_db">Download offline location database?</string>
+    <string name="msg_overlay_recommend_location_db">Downloading the local location database (~2 MB) enables instant region overlays even on weak networks, offline mode, or non-contact calls. You can also continue with online lookup only.</string>
+    <string name="action_download_now">Download now</string>
+    <string name="action_enable_online_only">Enable online only</string>
+    <string name="title_overlay_permission_needed">Overlay permission required</string>
+    <string name="msg_overlay_permission_needed">Showing the caller region overlay requires the \"Display over other apps\" permission in system settings.</string>
+    <string name="action_go_authorize">Grant permission</string>
 </resources>
