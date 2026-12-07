@@ -129,4 +129,9 @@
     <string name="guide_outcome_tip_repeat_why">想要黑名单连续拨打也一律挂断？请在编辑该条黑名单规则时勾选「强制拦截」。</string>
     <string name="guide_outcome_tip_comm_normal_why">开启「信任社区正常标记」后，被第三方误标但经多设备纠错达标的快递/通知号将自动恢复正常响铃。</string>
     <string name="guide_outcome_tip_general">点击上方任一关卡卡片可单独聚焦查看该步检查顺序，或切换开关对比不同处置结果。</string>
+    <string name="guide_overlay_hint_will_show">悬浮窗：响铃或静音时将弹出归属地悬浮窗（部分系统锁屏界面可能受限）。</string>
+    <string name="guide_overlay_hint_rejected">悬浮窗：来电已直接挂断，不弹出归属地悬浮窗。</string>
+    <string name="guide_overlay_hint_offline_disabled">悬浮窗：当前已关闭联网查询，不弹出归属地悬浮窗。</string>
+    <string name="guide_overlay_hint_local_short_circuit">悬浮窗：第 1 关本机已直接裁决，未联网查询归属地，不弹出悬浮窗。</string>
+    <string name="guide_overlay_hint_offline_fallback">悬浮窗：本次由离线库兜底命中且未拿到在线归属地，不弹出悬浮窗。</string>
 </resources>

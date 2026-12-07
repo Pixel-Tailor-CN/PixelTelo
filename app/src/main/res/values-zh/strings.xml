@@ -15,7 +15,7 @@
     <string name="label_rule_inactive">暂不生效</string>
     <string name="msg_location_rule_needs_network">归属地规则需要联网查询。</string>
     <string name="setting_show_location_overlay">显示归属地</string>
-    <string name="setting_show_location_overlay_summary">来电时通过联网查询获取归属地信息。</string>
+    <string name="setting_show_location_overlay_summary">来电与去电联网识别且未拒接时显示归属地悬浮窗；通讯录、陌生来电短路及部分系统锁屏界面下不显示。</string>
     <string name="setting_show_location_overlay_disabled_summary">需先关闭“不联网查询”。</string>
     <string name="setting_location_overlay_display_mode">显示方式</string>
     <string name="location_overlay_display_mode_fixed">固定时长</string>
@@ -51,10 +51,10 @@
     <string name="record_date_yesterday">昨天</string>
     <string name="tag_whitelist_scope">此规则会匹配其他同标签号码</string>
     <string name="history_remark_label">原始备注</string>
-    <string name="history_community_active">当时已生效</string>
-    <string name="history_community_inactive">当时未生效</string>
-    <string name="history_community_unavailable">当时暂不可用</string>
-    <string name="history_community_unknown">当时未提供</string>
+    <string name="history_community_active">已达生效门槛</string>
+    <string name="history_community_inactive">未达生效门槛（暂无标记）</string>
+    <string name="history_community_unavailable">当时服务暂不可用</string>
+    <string name="history_community_unknown">当时未返回</string>
     <string name="detail_report_submitted">已提交上报</string>
     <string name="detail_report_normal_submitted">已提交正常标记</string>
     <string name="detail_view_reports">查看上报</string>

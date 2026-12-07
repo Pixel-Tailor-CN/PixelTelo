@@ -16,7 +16,7 @@
     <string name="setting_show_local_number_labels_summary">Show them in caller identification and call history.</string>
 
     <string name="setting_show_location_overlay">Show caller region</string>
-    <string name="setting_show_location_overlay_summary">Use online lookup to show caller region during incoming calls.</string>
+    <string name="setting_show_location_overlay_summary">Show region overlay on incoming and outgoing calls after online lookup (skipped for contacts, rejected calls, non-contact mode short-circuit, and some lock screens).</string>
     <string name="setting_show_location_overlay_disabled_summary">Turn off No Network Query to use online caller region.</string>
     <string name="setting_location_overlay_display_mode">Display mode</string>
     <string name="location_overlay_display_mode_fixed">Fixed duration</string>
@@ -46,10 +46,10 @@
     <string name="record_date_yesterday">Yesterday</string>
     <string name="tag_whitelist_scope">This rule also matches other numbers with the same tag</string>
     <string name="history_remark_label">Original remark</string>
-    <string name="history_community_active">Active at the time</string>
-    <string name="history_community_inactive">Inactive at the time</string>
-    <string name="history_community_unavailable">Unavailable at the time</string>
-    <string name="history_community_unknown">Not provided at the time</string>
+    <string name="history_community_active">Threshold reached</string>
+    <string name="history_community_inactive">Below threshold (not flagged)</string>
+    <string name="history_community_unavailable">Service unavailable at the time</string>
+    <string name="history_community_unknown">Not returned at the time</string>
     <string name="detail_report_submitted">Report submitted</string>
     <string name="detail_report_normal_submitted">Normal vote submitted</string>
     <string name="detail_view_reports">View reports</string>

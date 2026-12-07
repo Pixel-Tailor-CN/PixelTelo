@@ -10,8 +10,8 @@
     <string name="detail_query_source">Query source</string>
     <string name="detail_current_local_label">Current local label</string>
     <string name="detail_record">Record details</string>
-    <string name="detail_community_at_call">Community status at call time</string>
-    <string name="detail_community_normal_at_call">Community normal status at call time</string>
+    <string name="detail_community_at_call">Community spam label at call time</string>
+    <string name="detail_community_normal_at_call">Community normal vote at call time</string>
     <string name="detail_query_mode_label">Fallback mode</string>
     <string name="detail_offline_fallback_applied">Local offline database fallback applied</string>
     <string name="detail_local_query_duration">Local query time</string>

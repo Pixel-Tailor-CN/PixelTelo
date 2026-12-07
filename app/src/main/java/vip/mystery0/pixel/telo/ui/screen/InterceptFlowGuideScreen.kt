@@ -112,6 +112,8 @@ import vip.mystery0.pixel.telo.ui.guide.InterceptDemoPreset
 import vip.mystery0.pixel.telo.ui.guide.InterceptFlowSimulator
 import vip.mystery0.pixel.telo.ui.guide.InterceptReplaySeed
 import vip.mystery0.pixel.telo.ui.guide.InterceptSandboxState
+import vip.mystery0.pixel.telo.ui.guide.InterceptSimulationResult
+import vip.mystery0.pixel.telo.ui.guide.SimulatedCallProfile
 import vip.mystery0.pixel.telo.ui.guide.SubCheckState
 import vip.mystery0.pixel.telo.ui.util.rememberPermissionRequester
 import vip.mystery0.pixel.telo.viewmodel.RepeatCallStrategy
@@ -438,11 +440,21 @@ fun InterceptFlowGuideScreen(
         }
 
         // 6. 终点结论卡片（响铃振铃动画 / 静音 / 直接挂断）
+        val overlayHintRes = if (settingViewModel.showLocationOverlay) {
+            resolveOverlayHintRes(
+                simulation = simulation,
+                sandbox = sandbox,
+                profile = activeProfile,
+            )
+        } else {
+            null
+        }
         FinalOutcomeCard(
             behavior = simulation.finalBehavior,
             title = stringResource(simulation.outcomeTitleRes),
             summary = stringResource(simulation.finalBehavior.outcomeDescRes()),
             tip = stringResource(simulation.tipRes),
+            overlayHint = overlayHintRes?.let { stringResource(it) },
             visible = revealedStep >= 4 || !animationsEnabled,
             animationsEnabled = animationsEnabled && navActive,
         )
@@ -1083,6 +1095,7 @@ private fun FinalOutcomeCard(
     title: String,
     summary: String,
     tip: String,
+    overlayHint: String?,
     visible: Boolean,
     animationsEnabled: Boolean,
 ) {
@@ -1192,6 +1205,14 @@ private fun FinalOutcomeCard(
                     style = MaterialTheme.typography.bodyMedium,
                 )
 
+                if (overlayHint != null) {
+                    Text(
+                        text = overlayHint,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+
                 Surface(
                     shape = RoundedCornerShape(14.dp),
                     color = MaterialTheme.colorScheme.surface.copy(alpha = 0.72f),
@@ -1214,6 +1235,27 @@ private data class QuadColors(
     val iconFg: androidx.compose.ui.graphics.Color,
     val icon: androidx.compose.ui.graphics.vector.ImageVector,
 )
+
+private fun resolveOverlayHintRes(
+    simulation: InterceptSimulationResult,
+    sandbox: InterceptSandboxState,
+    profile: SimulatedCallProfile,
+): Int {
+    if (simulation.finalBehavior == FinalPhoneBehavior.REJECT_CALL) {
+        return R.string.guide_overlay_hint_rejected
+    }
+    if (!sandbox.onlineQueryEnabled) {
+        return R.string.guide_overlay_hint_offline_disabled
+    }
+    val gate2Status = simulation.steps.getOrNull(1)?.status
+    if (gate2Status == GateStepStatus.SKIPPED) {
+        return R.string.guide_overlay_hint_local_short_circuit
+    }
+    if (!profile.networkReachable && profile.offlineMastHit) {
+        return R.string.guide_overlay_hint_offline_fallback
+    }
+    return R.string.guide_overlay_hint_will_show
+}
 
 private fun FinalPhoneBehavior.outcomeDescRes(): Int = when (this) {
     FinalPhoneBehavior.RING_NORMAL -> R.string.guide_outcome_desc_ring
