@@ -13,10 +13,13 @@ import org.koin.core.component.inject
 import vip.mystery0.pixel.telo.data.PhoneNumberRuleMatcher
 import vip.mystery0.pixel.telo.data.entity.ResultType
 import vip.mystery0.pixel.telo.data.model.*
+import vip.mystery0.pixel.telo.data.query.OFFICIAL_BACKEND_ID
 import vip.mystery0.pixel.telo.data.query.QueryBackendProvider
 import vip.mystery0.pixel.telo.data.query.QueryBackendType
 import vip.mystery0.pixel.telo.data.repository.BlockedCallRepository
 import vip.mystery0.pixel.telo.data.repository.CommunityReportRepository
+import vip.mystery0.pixel.telo.data.repository.ContactPresence
+import vip.mystery0.pixel.telo.data.repository.ContactRepository
 import vip.mystery0.pixel.telo.data.repository.normalVoteEligible
 import vip.mystery0.pixel.telo.data.repository.reportEligibility
 
@@ -31,6 +34,9 @@ data class CallReportUiState(
     val canVoteNormal: Boolean = false,
     val canVoteSpam: Boolean = false,
     val offlineFallbackApplied: Boolean = false,
+    val isOfficialIdentity: Boolean = false,
+    val isContactNumber: Boolean = false,
+    val isLegacyOrRestoredRecord: Boolean = false,
     val canRetryForToken: Boolean = false,
     val eligibility: ReportFailure? = null,
     val failure: ReportFailure? = null,
@@ -39,6 +45,7 @@ data class CallReportUiState(
 class CallReportViewModel : ViewModel(), KoinComponent {
     private val calls: BlockedCallRepository by inject()
     private val reports: CommunityReportRepository by inject()
+    private val contactRepository: ContactRepository by inject()
     private val backendProvider: QueryBackendProvider by inject()
     private val prefs: SharedPreferences by inject()
     private val _state = MutableStateFlow(CallReportUiState())
@@ -69,14 +76,22 @@ class CallReportViewModel : ViewModel(), KoinComponent {
                             (call.queryBackendId == "official" && call.resultType == ResultType.INTERCEPT && !call.communityBlockApplied)
                         val officialReady = backendProvider.snapshot()?.type == QueryBackendType.OFFICIAL
                         val onlineEnabled = !prefs.getBoolean(SettingViewModel.KEY_NO_NETWORK_QUERY, false)
+                        val isOfficialIdentity = call.querySource == "pixel_text_hub"
+                        val isContactNumber = call.feedbackToken.isNullOrBlank() &&
+                            contactRepository.contactPresence(call.phoneNumber) == ContactPresence.CONTACT
+                        val eligibleBackendForRetry = call.queryBackendId == null ||
+                            call.queryBackendId == OFFICIAL_BACKEND_ID
                         val canRetryToken = call.feedbackToken.isNullOrBlank() &&
-                            call.queryBackendId == null &&
+                            eligibleBackendForRetry &&
+                            !isOfficialIdentity &&
+                            !isContactNumber &&
                             officialReady &&
                             onlineEnabled &&
                             call.resultType != ResultType.WHITE_LIST &&
                             call.resultType != ResultType.BLACK_LIST &&
-                            call.resultType != ResultType.PASS &&
                             !PhoneNumberRuleMatcher.isExplicitInternational(call.phoneNumber)
+                        val isLegacyOrRestored = !call.offlineFallbackApplied &&
+                            (call.queryBackendId == OFFICIAL_BACKEND_ID || call.resultType == ResultType.PASS)
 
                         _state.value = _state.value.copy(
                             callId = callId,
@@ -88,6 +103,9 @@ class CallReportViewModel : ViewModel(), KoinComponent {
                             canVoteNormal = normalEligible,
                             canVoteSpam = !providerMarkedSpam,
                             offlineFallbackApplied = call.offlineFallbackApplied,
+                            isOfficialIdentity = isOfficialIdentity,
+                            isContactNumber = isContactNumber,
+                            isLegacyOrRestoredRecord = isLegacyOrRestored,
                             canRetryForToken = canRetryToken,
                             eligibility = reportEligibility(call),
                             failure = if (changed) null else _state.value.failure,

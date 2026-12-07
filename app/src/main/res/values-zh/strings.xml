@@ -77,6 +77,9 @@
     <string name="detail_report_reason_conflict">需先撤回该号码相反方向的社区标记</string>
     <string name="detail_report_fallback_retry_hint">此记录由本地离线库兜底生成，尚未取得官方凭据；可联网重查补领凭据后再标记为正常或上报。</string>
     <string name="detail_report_local_retry_hint">此记录由纯离线查询生成，尚未取得官方凭据；可联网重查补领凭据后再标记为正常或上报。</string>
+    <string name="detail_report_legacy_retry_hint">此历史或备份恢复记录未附带官方凭据；可手动联网重查以获取凭据后再上报或标记为正常。</string>
+    <string name="detail_report_official_identity_hint">官方认证机构号码，不支持社区上报。</string>
+    <string name="detail_report_contact_hint">通讯录联系人已优先放行，不支持社区上报。</string>
     <string name="action_retry_online_for_token">联网重查补领凭据</string>
     <string name="detail_report_reason_request">上报信息无效</string>
     <string name="detail_report_reason_withdraw">需先撤回原上报</string>

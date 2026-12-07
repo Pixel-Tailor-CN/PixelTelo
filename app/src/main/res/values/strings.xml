@@ -72,6 +72,9 @@
     <string name="detail_report_reason_conflict">Withdraw the opposite active vote first</string>
     <string name="detail_report_fallback_retry_hint">Matched via local offline fallback while online query was unavailable. Retry online query to acquire an official credential before marking as normal or reporting.</string>
     <string name="detail_report_local_retry_hint">Matched offline without an official credential. Retry online query to acquire an official credential before marking as normal or reporting.</string>
+    <string name="detail_report_legacy_retry_hint">This historical or restored record has no official reporting credential. Retry online query to acquire one before reporting or marking as normal.</string>
+    <string name="detail_report_official_identity_hint">Verified official organization number; community reporting is not applicable.</string>
+    <string name="detail_report_contact_hint">Contact caller allowed first; community reporting is not applicable.</string>
     <string name="action_retry_online_for_token">Retry online query</string>
     <string name="detail_report_reason_request">Invalid reporting information</string>
     <string name="detail_report_reason_withdraw">Withdraw the existing report first</string>

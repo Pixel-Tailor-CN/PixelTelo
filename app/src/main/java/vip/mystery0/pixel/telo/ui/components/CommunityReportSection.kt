@@ -102,16 +102,19 @@ fun CommunityReportSection(
                             tint = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                         Text(
-                            text = if (showTokenRetry) {
-                                stringResource(
-                                    if (state.offlineFallbackApplied) {
-                                        R.string.detail_report_fallback_retry_hint
-                                    } else {
-                                        R.string.detail_report_local_retry_hint
+                            text = when {
+                                showTokenRetry -> stringResource(
+                                    when {
+                                        state.offlineFallbackApplied -> R.string.detail_report_fallback_retry_hint
+                                        state.isLegacyOrRestoredRecord -> R.string.detail_report_legacy_retry_hint
+                                        else -> R.string.detail_report_local_retry_hint
                                     },
                                 )
-                            } else {
-                                stringResource(
+                                state.eligibility.kind == ReportFailureKind.INVALID_TOKEN && state.isOfficialIdentity ->
+                                    stringResource(R.string.detail_report_official_identity_hint)
+                                state.eligibility.kind == ReportFailureKind.INVALID_TOKEN && state.isContactNumber ->
+                                    stringResource(R.string.detail_report_contact_hint)
+                                else -> stringResource(
                                     R.string.detail_report_unavailable_reason,
                                     state.eligibility.detailEligibilityText(context),
                                 )
