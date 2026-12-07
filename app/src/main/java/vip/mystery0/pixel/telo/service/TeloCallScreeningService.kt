@@ -31,6 +31,7 @@ import vip.mystery0.pixel.telo.data.query.OFFICIAL_BACKEND_ID
 import vip.mystery0.pixel.telo.data.repository.BlockedCallRepository
 import vip.mystery0.pixel.telo.data.repository.CheckResult
 import vip.mystery0.pixel.telo.data.repository.LocalNumberLabelRepository
+import vip.mystery0.pixel.telo.data.repository.PhoneLocationRepository
 import vip.mystery0.pixel.telo.data.repository.SpamNumberRepository
 import vip.mystery0.pixel.telo.receiver.QueryFeedbackNotifier
 import vip.mystery0.pixel.telo.viewmodel.RepeatCallStrategy
@@ -53,6 +54,7 @@ class TeloCallScreeningService : CallScreeningService(), KoinComponent {
     private val blockedCallRepository: BlockedCallRepository by inject()
     private val spamNumberRepository: SpamNumberRepository by inject()
     private val localNumberLabelRepository: LocalNumberLabelRepository by inject()
+    private val phoneLocationRepository: PhoneLocationRepository by inject()
     private val callHandlingPreferences: CallHandlingPreferences by inject()
     private val localNumberLabelPreferences: LocalNumberLabelPreferences by inject()
     private val prefs: SharedPreferences by inject()
@@ -262,6 +264,9 @@ class TeloCallScreeningService : CallScreeningService(), KoinComponent {
     private suspend fun persistDecision(number: String, decision: ScreeningDecision, pending: PendingCall) {
         if (!decision.shouldRecord) return
         val result = decision.result
+        val resolvedLocation = result.locationInfo ?: if (phoneLocationRepository.isDatabaseReady.value) {
+            withTimeoutOrNull(LOCAL_LABEL_LOOKUP_TIMEOUT_MS) { phoneLocationRepository.lookup(number) }
+        } else null
         val recordId = blockedCallRepository.insert(
             phoneNumber = number,
             remark = decision.remark,
@@ -269,8 +274,8 @@ class TeloCallScreeningService : CallScreeningService(), KoinComponent {
             localDuration = result.localCost,
             networkDuration = result.networkCost,
             label = result.label.takeIf(String::isNotBlank),
-            province = result.locationInfo?.province,
-            city = result.locationInfo?.city,
+            province = resolvedLocation?.province,
+            city = resolvedLocation?.city,
             querySource = result.querySource,
             queryBackendId = result.queryBackendId,
             feedbackToken = result.feedbackToken,
@@ -302,9 +307,11 @@ class TeloCallScreeningService : CallScreeningService(), KoinComponent {
         decision: ScreeningDecision,
         session: CallPostProcessingCoordinator.Session,
     ) {
+        val localLocationReady = phoneLocationRepository.isDatabaseReady.value
+        val onlineQueryAllowed = !prefs.getBoolean(SettingViewModel.KEY_NO_NETWORK_QUERY, false)
         if (!CallPostProcessingCoordinator.mayShowOverlay(session) || decision.rejected ||
             !prefs.getBoolean(SettingViewModel.KEY_SHOW_LOCATION_OVERLAY, false) ||
-            prefs.getBoolean(SettingViewModel.KEY_NO_NETWORK_QUERY, false) ||
+            (!onlineQueryAllowed && !localLocationReady) ||
             !Settings.canDrawOverlays(applicationContext)
         ) return
         val label = if (localNumberLabelPreferences.enabled.value) {
@@ -312,7 +319,20 @@ class TeloCallScreeningService : CallScreeningService(), KoinComponent {
                 localNumberLabelRepository.find(number)?.label
             }
         } else null
-        incomingCallOverlay.show(number, decision.result, label, session)
+        // Gate 1 短路放行或纯离线/超时未拿到在线归属地时，使用本地归属地库毫秒级补全悬浮窗展示。
+        val effectiveResult = if (decision.result.locationInfo == null && localLocationReady) {
+            val localLocation = withTimeoutOrNull(LOCAL_LABEL_LOOKUP_TIMEOUT_MS) {
+                phoneLocationRepository.lookup(number)
+            }
+            if (localLocation != null) {
+                decision.result.copy(locationInfo = localLocation, locationLookupAttempted = true)
+            } else {
+                decision.result
+            }
+        } else {
+            decision.result
+        }
+        incomingCallOverlay.show(number, effectiveResult, label, session)
     }
 
     /** 所有失败历史使用稳定英文分类，不落库异常正文或服务端响应。 */

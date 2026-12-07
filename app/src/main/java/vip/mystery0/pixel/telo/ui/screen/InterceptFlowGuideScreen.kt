@@ -445,6 +445,7 @@ fun InterceptFlowGuideScreen(
                 simulation = simulation,
                 sandbox = sandbox,
                 profile = activeProfile,
+                localLocationReady = settingViewModel.isLocationDbReady,
             )
         } else {
             null
@@ -1240,19 +1241,23 @@ private fun resolveOverlayHintRes(
     simulation: InterceptSimulationResult,
     sandbox: InterceptSandboxState,
     profile: SimulatedCallProfile,
+    localLocationReady: Boolean,
 ): Int {
     if (simulation.finalBehavior == FinalPhoneBehavior.REJECT_CALL) {
         return R.string.guide_overlay_hint_rejected
     }
-    if (!sandbox.onlineQueryEnabled) {
-        return R.string.guide_overlay_hint_offline_disabled
-    }
     val gate2Status = simulation.steps.getOrNull(1)?.status
+    if (!sandbox.onlineQueryEnabled) {
+        return if (localLocationReady) R.string.guide_overlay_hint_local_db_show
+        else R.string.guide_overlay_hint_offline_disabled
+    }
     if (gate2Status == GateStepStatus.SKIPPED) {
-        return R.string.guide_overlay_hint_local_short_circuit
+        return if (localLocationReady) R.string.guide_overlay_hint_local_db_show
+        else R.string.guide_overlay_hint_local_short_circuit
     }
     if (!profile.networkReachable && profile.offlineMastHit) {
-        return R.string.guide_overlay_hint_offline_fallback
+        return if (localLocationReady) R.string.guide_overlay_hint_local_db_show
+        else R.string.guide_overlay_hint_offline_fallback
     }
     return R.string.guide_overlay_hint_will_show
 }

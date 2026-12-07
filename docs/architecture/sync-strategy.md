@@ -30,7 +30,13 @@
 
 ## 周期检查与通知
 
-“自动检查更新”默认关闭，开启后使用唯一 `PeriodicWorkRequest` 按小时级间隔调用 `/api/v1/sync/check`，默认 24 小时。开启或修改间隔后从当前时间计算首次执行时间。
+“自动检查更新”默认关闭，开启后使用唯一 `PeriodicWorkRequest` 按小时级间隔调用官方 `/api/v2/sync/check`（若服务端尚未上线 v2 则平滑降级至 `/api/v1/sync/check`），默认 24 小时。开启或修改间隔后从当前时间计算首次执行时间。
+
+## 离线归属地数据库（`PhoneLocationDatabase`）
+
+- 服务端在保持 `/api/v1/sync/check` 冻结不变的前提下新增 `/api/v2/sync/check`，独立返回 `spam_db` 与 `location_db` 两个资产的更新元数据；归属地库由服务端将内嵌 `phone.dat` 规范化导出为 Room 兼容 SQLite（`metadata`、`regions`、`phone_prefixes`）并打包为 `phone_location_<ver>.zip`。
+- 客户端由独立的 `PhoneLocationRepository` 与 `PhoneLocationDownloadScheduler` / `PhoneLocationDownloadWorker` 管理 `phone_location.db`，沿用官方 `officialSync` Client、SHA-256、Room schema、`PRAGMA quick_check(1)` 及 `Os.rename` 原子替换链路，与自建实时查询完全隔离。
+- 本地归属地库就绪后，纯离线模式和在线超时/失败兜底路径均可本地毫秒级查询省/市/运营商（支持 11 位手机号前 7 位与国内固话 3/4 位区号），执行「归属地白名单 / 黑名单」匹配并为悬浮窗和来电历史记录补全归属地；悬浮窗不再强依赖开启联网查询。
 
 “自动下载数据库更新”独立保存且默认关闭，位于自动检查设置下方；未开启自动检查时不可操作且不生效。关闭自动检查时保留自动下载偏好，重新开启后恢复生效。开启自动下载不立即检查或重置检查时间，仍沿用已有周期。
 

@@ -21,6 +21,7 @@ import org.koin.core.component.KoinComponent
 import org.koin.core.component.inject
 import vip.mystery0.pixel.telo.MainActivity
 import vip.mystery0.pixel.telo.R
+import vip.mystery0.pixel.telo.data.repository.PhoneLocationRepository
 import vip.mystery0.pixel.telo.data.repository.SyncRepository
 
 class OfflineDatabaseUpdateCheckWorker(
@@ -34,6 +35,7 @@ class OfflineDatabaseUpdateCheckWorker(
     }
 
     private val syncRepository: SyncRepository by inject()
+    private val phoneLocationRepository: PhoneLocationRepository by inject()
     private val prefs: SharedPreferences by inject()
 
     override suspend fun doWork(): Result {
@@ -43,8 +45,12 @@ class OfflineDatabaseUpdateCheckWorker(
         }
 
         return try {
-            val currentVersion = syncRepository.getCurrentVersion()
-            val response = syncRepository.checkUpdate(currentVersion)
+            val currentSpamVersion = syncRepository.getCurrentVersion()
+            val currentLocationVersion = phoneLocationRepository.getCurrentVersion()
+            val response = syncRepository.checkUpdateV2(
+                spamVersion = currentSpamVersion,
+                locationVersion = currentLocationVersion,
+            )
             prefs.edit {
                 putLong(
                     OfflineDatabaseUpdateScheduler.KEY_LAST_AUTO_UPDATE_CHECK_AT,
@@ -56,22 +62,46 @@ class OfflineDatabaseUpdateCheckWorker(
             if (!prefs.getBoolean(OfflineDatabaseUpdateScheduler.KEY_AUTO_CHECK_UPDATE, false)) {
                 return Result.success()
             }
-            if (response.hasUpdate) {
-                if (OfflineDatabaseUpdateScheduler.isAutomaticDownloadEnabled(prefs)) {
+            val spamUpdate = response.spamDb
+            val locationUpdate = response.locationDb
+            val autoDownload = OfflineDatabaseUpdateScheduler.isAutomaticDownloadEnabled(prefs)
+            var notifyVersion: String? = null
+
+            if (spamUpdate.hasUpdate) {
+                if (autoDownload) {
                     try {
-                        OfflineDatabaseDownloadScheduler.enqueue(applicationContext, response, automatic = true)
-                        Log.i(TAG, "Automatic database download requested")
+                        OfflineDatabaseDownloadScheduler.enqueue(applicationContext, spamUpdate, automatic = true)
+                        Log.i(TAG, "Automatic spam database download requested")
                     } catch (exception: CancellationException) {
                         throw exception
                     } catch (_: Exception) {
-                        Log.w(TAG, "Unable to enqueue automatic database download")
-                        notifyOncePerVersion(response.latestVersion)
+                        Log.w(TAG, "Unable to enqueue automatic spam database download")
+                        notifyVersion = spamUpdate.latestVersion
                     }
                 } else {
-                    notifyOncePerVersion(response.latestVersion)
+                    notifyVersion = spamUpdate.latestVersion
                 }
-            } else {
-                Log.i(TAG, "Offline database is already up to date")
+            }
+            if (locationUpdate.hasUpdate) {
+                if (autoDownload) {
+                    try {
+                        PhoneLocationDownloadScheduler.enqueue(applicationContext, locationUpdate, automatic = true)
+                        Log.i(TAG, "Automatic location database download requested")
+                    } catch (exception: CancellationException) {
+                        throw exception
+                    } catch (_: Exception) {
+                        Log.w(TAG, "Unable to enqueue automatic location database download")
+                        if (notifyVersion == null) notifyVersion = locationUpdate.latestVersion
+                    }
+                } else if (notifyVersion == null) {
+                    notifyVersion = locationUpdate.latestVersion
+                }
+            }
+
+            if (notifyVersion != null) {
+                notifyOncePerVersion(notifyVersion)
+            } else if (!spamUpdate.hasUpdate && !locationUpdate.hasUpdate) {
+                Log.i(TAG, "Offline databases are already up to date")
             }
             Result.success()
         } catch (exception: CancellationException) {

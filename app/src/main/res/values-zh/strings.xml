@@ -15,8 +15,9 @@
     <string name="label_rule_inactive">暂不生效</string>
     <string name="msg_location_rule_needs_network">归属地规则需要联网查询。</string>
     <string name="setting_show_location_overlay">显示归属地</string>
-    <string name="setting_show_location_overlay_summary">来电与去电联网识别且未拒接时显示归属地悬浮窗；通讯录、陌生来电短路及部分系统锁屏界面下不显示。</string>
-    <string name="setting_show_location_overlay_disabled_summary">需先关闭“不联网查询”。</string>
+    <string name="setting_show_location_overlay_summary">来电与去电未拒接时显示归属地悬浮窗（优先在线结果，缺失或离线时由本地归属地库补全）；通讯录及部分系统锁屏界面受系统限制可能不显示。</string>
+    <string name="setting_show_location_overlay_disabled_summary">需开启联网查询，或先在“离线数据”下载离线归属地库。</string>
+    <string name="setting_show_location_overlay_offline_ready_summary">已就绪：当前将使用本地离线归属地库显示归属地悬浮窗，无需联网。</string>
     <string name="setting_location_overlay_display_mode">显示方式</string>
     <string name="location_overlay_display_mode_fixed">固定时长</string>
     <string name="location_overlay_display_mode_until_call_end">显示至通话结束</string>
@@ -587,4 +588,21 @@
     <string name="call_stranger_rule">陌生来电规则</string>
     <string name="call_contact_unknown">无法确认通讯录，已放行</string>
     <string name="call_remark_repeat_block">%1$s（重复来电，直接拒接）</string>
+    <string name="setting_offline_location_database">离线归属地库</string>
+    <string name="setting_offline_location_database_summary">当前版本：%1$s（支持离线悬浮窗与归属地黑白名单）</string>
+    <string name="setting_offline_location_database_not_downloaded">未下载 · 下载后可在离线/弱网时显示归属地并匹配归属地规则</string>
+    <string name="setting_delete_location_database">删除离线归属地库</string>
+    <string name="setting_delete_location_database_summary">仅删除本地归属地库，不影响离线骚扰号码库</string>
+    <string name="title_delete_location_database">确认删除离线归属地库？</string>
+    <string name="msg_delete_location_database_confirm">删除后，离线模式及弱网兜底将无法本地查询归属地或匹配归属地黑白名单，随时可重新下载。</string>
+    <string name="msg_location_database_deleted">离线归属地库已删除</string>
+    <string name="msg_location_database_delete_failed">离线归属地库删除失败，请重试。</string>
+    <string name="title_downloading_location_data">正在下载离线归属地库</string>
+    <string name="title_new_location_version_detected">发现新的离线归属地库</string>
+    <string name="label_location_prefix_count">号段数量：%1$d</string>
+    <string name="label_location_region_count">覆盖城市/区号：%1$d</string>
+    <string name="label_local_location_prefix_count">本地号段数量：%1$d</string>
+    <string name="setting_location_overlay_offline_hint_action">去下载离线归属地库</string>
+    <string name="setting_location_overlay_offline_hint_summary">下载约 2 MB 归属地库后，离线、弱网及陌生来电模式也能秒出归属地悬浮窗</string>
+    <string name="setting_requires_network_or_location_db">需开启联网查询或下载离线归属地库</string>
 </resources>

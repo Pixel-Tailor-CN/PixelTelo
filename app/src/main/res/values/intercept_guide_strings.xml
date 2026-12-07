@@ -134,4 +134,5 @@
     <string name="guide_overlay_hint_offline_disabled">Overlay: Skipped while online lookup is turned off.</string>
     <string name="guide_overlay_hint_local_short_circuit">Overlay: Skipped because Gate 1 decided locally without online region lookup.</string>
     <string name="guide_overlay_hint_offline_fallback">Overlay: Skipped because offline database fallback matched without online region data.</string>
+    <string name="guide_overlay_hint_local_db_show">Overlay: Local location database is installed — region overlay will appear offline while ringing or silenced (some lock screens may restrict overlays).</string>
 </resources>

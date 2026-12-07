@@ -83,6 +83,7 @@ class SpamNumberRepository : KoinComponent {
     }
 
     private val syncRepository: SyncRepository by inject()
+    private val phoneLocationRepository: PhoneLocationRepository by inject()
     private val queryRepository: QueryRepository by inject()
     private val queryBackendProvider: QueryBackendProvider by inject()
     private val prefs: SharedPreferences by inject()
@@ -160,7 +161,22 @@ class SpamNumberRepository : KoinComponent {
         if (noNetworkQuery && !forceNetworkQuery) {
             val offlineStartedAt = SystemClock.elapsedRealtime()
             val offlineAttempt = runLocalStage(LOCAL_LOOKUP_TIMEOUT_MS - localCost) {
-                lookupAndEvaluateLocalMastDb(phone, offlineFallback = false)
+                val localLocation = lookupLocalLocationSafely(phone)
+                // 本地归属地库就绪时，纯离线模式同样支持归属地白/黑名单并填充归属地供悬浮窗与记录使用。
+                evaluateLocalLocationRules(localLocation, offlineFallback = false)
+                    ?: lookupAndEvaluateLocalMastDb(phone, offlineFallback = false)?.copy(
+                        locationInfo = localLocation,
+                        locationLookupAttempted = localLocation != null,
+                    )
+                    ?: CheckResult(
+                        shouldBlock = false,
+                        label = "",
+                        resultType = ResultType.PASS_BUT_NOTIFY,
+                        localCost = 0,
+                        networkCost = 0,
+                        locationInfo = localLocation,
+                        locationLookupAttempted = localLocation != null,
+                    )
             }
             localCost += SystemClock.elapsedRealtime() - offlineStartedAt
             if (offlineAttempt == null) {
@@ -179,7 +195,12 @@ class SpamNumberRepository : KoinComponent {
         if (legacySelfHostedPrecheck) {
             val precheckStartedAt = SystemClock.elapsedRealtime()
             val precheckAttempt = runLocalStage(LOCAL_LOOKUP_TIMEOUT_MS - localCost) {
-                lookupAndEvaluateLocalMastDb(phone, offlineFallback = false)
+                val localLocation = lookupLocalLocationSafely(phone)
+                evaluateLocalLocationRules(localLocation, offlineFallback = false)
+                    ?: lookupAndEvaluateLocalMastDb(phone, offlineFallback = false)?.copy(
+                        locationInfo = localLocation,
+                        locationLookupAttempted = localLocation != null,
+                    )
             }
             localCost += SystemClock.elapsedRealtime() - precheckStartedAt
             if (precheckAttempt == null) {
@@ -194,6 +215,7 @@ class SpamNumberRepository : KoinComponent {
             } else {
                 null
             }
+            val parallelLocationDeferred = localLookupScope.async { lookupLocalLocationSafely(phone) }
             val networkStartedAt = SystemClock.elapsedRealtime()
             var networkCost = 0L
             val backendResponse = try {
@@ -224,12 +246,14 @@ class SpamNumberRepository : KoinComponent {
                 }
                 return@withContext resolveFallbackOrNetworkFailure(
                     fallbackDeferred = parallelFallbackDeferred,
+                    locationDeferred = parallelLocationDeferred,
                     exception = exception,
                     localCost = localCost,
                     networkCost = networkCost,
                 )
             } catch (exception: CancellationException) {
                 parallelFallbackDeferred?.cancel()
+                parallelLocationDeferred.cancel()
                 throw exception
             } catch (exception: Exception) {
                 if (networkCost == 0L) {
@@ -237,6 +261,7 @@ class SpamNumberRepository : KoinComponent {
                 }
                 return@withContext resolveFallbackOrNetworkFailure(
                     fallbackDeferred = parallelFallbackDeferred,
+                    locationDeferred = parallelLocationDeferred,
                     exception = exception,
                     localCost = localCost,
                     networkCost = networkCost,
@@ -252,12 +277,17 @@ class SpamNumberRepository : KoinComponent {
             } finally {
                 parallelFallbackDeferred?.cancel()
             }
+            val localLocation = try {
+                withTimeoutOrNull(30L) { parallelLocationDeferred.await() }
+            } finally {
+                parallelLocationDeferred.cancel()
+            }
 
             // 联网后的归属地/标签规则仍是本地工作，共用剩余本地预算，不能无限等待。
             val postStartedAt = SystemClock.elapsedRealtime()
             val completed = try {
                 runLocalStage(LOCAL_LOOKUP_TIMEOUT_MS - localCost) {
-                    buildNetworkResult(backendResponse, fallbackEntity, localCost, networkCost)
+                    buildNetworkResult(backendResponse, fallbackEntity, localLocation, localCost, networkCost)
                 }
             } finally {
                 val cost = SystemClock.elapsedRealtime() - postStartedAt
@@ -296,36 +326,58 @@ class SpamNumberRepository : KoinComponent {
 
     private suspend fun resolveFallbackOrNetworkFailure(
         fallbackDeferred: Deferred<SpamNumberEntity?>?,
+        locationDeferred: Deferred<PhoneLocationInfo?>?,
         exception: Exception,
         localCost: Long,
         networkCost: Long,
     ): CheckResult {
-        if (fallbackDeferred != null) {
-            val fallbackStartedAt = SystemClock.elapsedRealtime()
-            val remainingLocalBudget = (LOCAL_LOOKUP_TIMEOUT_MS - localCost).coerceIn(50L, 500L)
-            val fallbackEntity = try {
-                withTimeoutOrNull(remainingLocalBudget) { fallbackDeferred.await() }
-            } finally {
-                fallbackDeferred.cancel()
+        val fallbackStartedAt = SystemClock.elapsedRealtime()
+        val remainingLocalBudget = (LOCAL_LOOKUP_TIMEOUT_MS - localCost).coerceIn(50L, 500L)
+        val localLocation = try {
+            if (locationDeferred != null) {
+                withTimeoutOrNull(remainingLocalBudget) { locationDeferred.await() }
+            } else {
+                null
             }
-            if (fallbackEntity != null) {
-                val evalCompleted = runLocalStage((LOCAL_LOOKUP_TIMEOUT_MS - localCost).coerceAtLeast(50L)) {
-                    evaluateLocalSpamEntity(fallbackEntity, offlineFallback = true)
-                }
-                val totalLocalCost = localCost + (SystemClock.elapsedRealtime() - fallbackStartedAt)
-                evalCompleted?.value?.let { fallbackResult ->
-                    Log.i(TAG, "Network query failed, local mast.db fallback applied: networkCost=${networkCost}ms")
-                    return fallbackResult.copy(
-                        localCost = totalLocalCost,
-                        networkCost = networkCost,
-                    )
-                }
+        } finally {
+            locationDeferred?.cancel()
+        }
+        val fallbackEntity = try {
+            if (fallbackDeferred != null) {
+                withTimeoutOrNull(remainingLocalBudget) { fallbackDeferred.await() }
+            } else {
+                null
+            }
+        } finally {
+            fallbackDeferred?.cancel()
+        }
+
+        // 在线超时或断网时，先用本地归属地库执行归属地白/黑名单，再执行 mast.db 骚扰兜底。
+        if (localLocation != null || fallbackEntity != null) {
+            val evalCompleted = runLocalStage((LOCAL_LOOKUP_TIMEOUT_MS - localCost).coerceAtLeast(50L)) {
+                evaluateLocalLocationRules(localLocation, offlineFallback = true)
+                    ?: fallbackEntity?.let { entity ->
+                        evaluateLocalSpamEntity(entity, offlineFallback = true).copy(
+                            locationInfo = localLocation,
+                            locationLookupAttempted = true,
+                        )
+                    }
+            }
+            val totalLocalCost = localCost + (SystemClock.elapsedRealtime() - fallbackStartedAt)
+            evalCompleted?.value?.let { fallbackResult ->
+                Log.i(TAG, "Network query failed, local offline fallback applied: networkCost=${networkCost}ms")
+                return fallbackResult.copy(
+                    localCost = totalLocalCost,
+                    networkCost = networkCost,
+                )
             }
         }
+        val totalLocalCost = localCost + (SystemClock.elapsedRealtime() - fallbackStartedAt)
         return buildNetworkFailureResult(
             exception = exception,
-            localCost = localCost,
+            localCost = totalLocalCost,
             networkCost = networkCost,
+            localLocation = localLocation,
         )
     }
 
@@ -379,6 +431,60 @@ class SpamNumberRepository : KoinComponent {
                 localCost = 0,
                 networkCost = 0,
                 strangerPolicy = strangerPolicy,
+            )
+        }
+        return null
+    }
+
+    private suspend fun lookupLocalLocationSafely(phone: String): PhoneLocationInfo? {
+        return try {
+            phoneLocationRepository.lookup(phone)
+        } catch (exception: CancellationException) {
+            throw exception
+        } catch (_: Exception) {
+            Log.w(TAG, "Local location lookup failed")
+            null
+        }
+    }
+
+    private suspend fun evaluateLocalLocationRules(
+        location: PhoneLocationInfo?,
+        offlineFallback: Boolean,
+    ): CheckResult? {
+        if (location == null || (location.province.isBlank() && location.city.isBlank())) {
+            return null
+        }
+        currentCoroutineContext().ensureActive()
+        val locationWhiteMatch = userListRepository.findWhiteListLocationMatch(location)
+        if (locationWhiteMatch != null) {
+            val label = locationWhiteMatch.remark ?: locationRuleLabel(locationWhiteMatch.phoneNumber)
+            Log.i(TAG, "Offline white list location hit")
+            return CheckResult(
+                shouldBlock = false,
+                label = label,
+                resultType = ResultType.WHITE_LIST,
+                localCost = 0,
+                networkCost = 0,
+                locationInfo = location,
+                locationLookupAttempted = true,
+                offlineFallbackApplied = offlineFallback,
+            )
+        }
+        currentCoroutineContext().ensureActive()
+        val locationBlackMatch = userListRepository.findBlackListLocationMatch(location)
+        if (locationBlackMatch != null) {
+            val label = locationBlackMatch.remark ?: locationRuleLabel(locationBlackMatch.phoneNumber)
+            Log.i(TAG, "Offline black list location hit")
+            return CheckResult(
+                shouldBlock = true,
+                label = label,
+                resultType = ResultType.BLACK_LIST,
+                localCost = 0,
+                networkCost = 0,
+                locationInfo = location,
+                locationLookupAttempted = true,
+                forceBlock = locationBlackMatch.forceBlock,
+                offlineFallbackApplied = offlineFallback,
             )
         }
         return null
@@ -687,6 +793,7 @@ class SpamNumberRepository : KoinComponent {
     private suspend fun buildNetworkResult(
         backendResponse: BackendQueryResponse,
         localFallbackEntity: SpamNumberEntity?,
+        localLocation: PhoneLocationInfo?,
         localCost: Long,
         networkCost: Long,
     ): CheckResult {
@@ -700,6 +807,7 @@ class SpamNumberRepository : KoinComponent {
         val base = buildProviderNetworkResult(
             backendResponse = backendResponse,
             localFallbackEntity = localFallbackEntity,
+            localLocation = localLocation,
             rawProviderSpam = rawProviderSpam,
             localCost = localCost,
             networkCost = networkCost,
@@ -776,13 +884,18 @@ class SpamNumberRepository : KoinComponent {
     private suspend fun buildProviderNetworkResult(
         backendResponse: BackendQueryResponse,
         localFallbackEntity: SpamNumberEntity?,
+        localLocation: PhoneLocationInfo?,
         rawProviderSpam: Boolean,
         localCost: Long,
         networkCost: Long,
     ): CheckResult {
         val response = backendResponse.response
         val backendId = backendResponse.backendId
-        val locationWhiteMatch = userListRepository.findWhiteListLocationMatch(response.data)
+        // 在线归属地优先；若上游未返回归属地则由本地离线归属地库 0ms 补全。
+        val effectiveLocation = response.data
+            ?.takeIf { it.province.isNotBlank() || it.city.isNotBlank() }
+            ?: localLocation
+        val locationWhiteMatch = userListRepository.findWhiteListLocationMatch(effectiveLocation)
         if (locationWhiteMatch != null) {
             val label = locationWhiteMatch.remark
                 ?: locationRuleLabel(locationWhiteMatch.phoneNumber)
@@ -793,7 +906,7 @@ class SpamNumberRepository : KoinComponent {
                 resultType = ResultType.WHITE_LIST,
                 localCost = localCost,
                 networkCost = networkCost,
-                locationInfo = response.data,
+                locationInfo = effectiveLocation,
                 locationLookupAttempted = true,
                 querySource = response.source,
                 queryBackendId = backendId,
@@ -802,7 +915,7 @@ class SpamNumberRepository : KoinComponent {
             )
         }
 
-        val locationBlackMatch = userListRepository.findBlackListLocationMatch(response.data)
+        val locationBlackMatch = userListRepository.findBlackListLocationMatch(effectiveLocation)
         if (locationBlackMatch != null) {
             val label = locationBlackMatch.remark
                 ?: locationRuleLabel(locationBlackMatch.phoneNumber)
@@ -813,7 +926,7 @@ class SpamNumberRepository : KoinComponent {
                 resultType = ResultType.BLACK_LIST,
                 localCost = localCost,
                 networkCost = networkCost,
-                locationInfo = response.data,
+                locationInfo = effectiveLocation,
                 locationLookupAttempted = true,
                 forceBlock = locationBlackMatch.forceBlock,
                 querySource = response.source,
@@ -836,7 +949,7 @@ class SpamNumberRepository : KoinComponent {
                 resultType = ResultType.BLACK_LIST,
                 localCost = localCost,
                 networkCost = networkCost,
-                locationInfo = response.data,
+                locationInfo = effectiveLocation,
                 locationLookupAttempted = true,
                 forceBlock = tagBlackMatch.forceBlock,
                 querySource = response.source,
@@ -853,7 +966,7 @@ class SpamNumberRepository : KoinComponent {
                 resultType = ResultType.PASS_BUT_NOTIFY,
                 localCost = localCost,
                 networkCost = networkCost,
-                locationInfo = response.data,
+                locationInfo = effectiveLocation,
                 locationLookupAttempted = true,
                 querySource = response.source,
                 queryBackendId = backendId,
@@ -877,7 +990,7 @@ class SpamNumberRepository : KoinComponent {
                     resultType = ResultType.WHITE_LIST,
                     localCost = localCost,
                     networkCost = networkCost,
-                    locationInfo = response.data,
+                    locationInfo = effectiveLocation,
                     locationLookupAttempted = true,
                     querySource = response.source,
                     queryBackendId = backendId,
@@ -892,7 +1005,7 @@ class SpamNumberRepository : KoinComponent {
                     resultType = ResultType.INTERCEPT,
                     localCost = localCost,
                     networkCost = networkCost,
-                    locationInfo = response.data,
+                    locationInfo = effectiveLocation,
                     locationLookupAttempted = true,
                     querySource = response.source,
                     queryBackendId = backendId,
@@ -910,7 +1023,7 @@ class SpamNumberRepository : KoinComponent {
                 resultType = ResultType.PASS_BUT_NOTIFY,
                 localCost = localCost,
                 networkCost = networkCost,
-                locationInfo = response.data,
+                locationInfo = effectiveLocation,
                 locationLookupAttempted = true,
                 querySource = response.source,
                 queryBackendId = backendId,
@@ -926,7 +1039,7 @@ class SpamNumberRepository : KoinComponent {
             resultType = ResultType.PASS_BUT_NOTIFY,
             localCost = localCost,
             networkCost = networkCost,
-            locationInfo = response.data,
+            locationInfo = effectiveLocation,
             locationLookupAttempted = true,
             querySource = response.source,
             queryBackendId = backendId,
@@ -953,6 +1066,7 @@ class SpamNumberRepository : KoinComponent {
         exception: Exception,
         localCost: Long,
         networkCost: Long,
+        localLocation: PhoneLocationInfo? = null,
     ): CheckResult {
         val resultType = classifyNetworkFailure(exception)
         val apiError = exception as? QueryApiException
@@ -968,6 +1082,7 @@ class SpamNumberRepository : KoinComponent {
             resultType = resultType,
             localCost = localCost,
             networkCost = networkCost,
+            locationInfo = localLocation,
             locationLookupAttempted = true,
         )
     }

@@ -675,6 +675,113 @@ fun SettingsScreen(
             }
         }
 
+        // 更新离线归属地库 Bottom Sheet：确认与下载进度共用同一个 Sheet
+        if (viewModel.showLocationUpdateDialog != null ||
+            (viewModel.isLocationDownloading && viewModel.showLocationDownloadProgress)
+        ) {
+            ModalBottomSheet(
+                onDismissRequest = {
+                    viewModel.hideLocationDownloadProgress()
+                    viewModel.cancelLocationUpdate()
+                }
+            ) {
+                AnimatedContent(
+                    targetState = viewModel.isLocationDownloading,
+                    transitionSpec = { fadeIn() togetherWith fadeOut() },
+                    label = "LocationUpdateContent"
+                ) { isDownloading ->
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 24.dp)
+                            .padding(bottom = 32.dp),
+                        verticalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        if (isDownloading) {
+                            Text(
+                                stringResource(R.string.title_downloading_location_data),
+                                style = MaterialTheme.typography.titleLarge
+                            )
+                            Text(
+                                when (viewModel.locationDownloadStage) {
+                                    "verifying" -> stringResource(R.string.download_verifying)
+                                    "installing" -> stringResource(R.string.download_installing)
+                                    "downloading" -> stringResource(
+                                        R.string.download_running,
+                                        (viewModel.locationDownloadProgress * 100).toInt(),
+                                    )
+                                    else -> stringResource(R.string.download_waiting)
+                                },
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                            if (viewModel.locationDownloadStage == "downloading") {
+                                LinearWavyProgressIndicator(
+                                    progress = { viewModel.locationDownloadProgress },
+                                    modifier = Modifier.fillMaxWidth()
+                                )
+                            } else {
+                                CircularProgressIndicator(modifier = Modifier.size(24.dp))
+                            }
+                            TextButton(onClick = viewModel::hideLocationDownloadProgress) {
+                                Text(stringResource(R.string.download_background))
+                            }
+                        } else {
+                            val update = viewModel.showLocationUpdateDialog
+                            Text(
+                                stringResource(R.string.title_new_location_version_detected),
+                                style = MaterialTheme.typography.titleLarge
+                            )
+                            Text(
+                                stringResource(R.string.label_new_version, update?.latestVersion.orEmpty()),
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                            val rowCount = update?.rowCount ?: 0L
+                            if (rowCount > 0L) {
+                                Text(
+                                    stringResource(R.string.label_location_prefix_count, rowCount),
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                            val regionCount = update?.regionCount ?: 0L
+                            if (regionCount > 0L) {
+                                Text(
+                                    stringResource(R.string.label_location_region_count, regionCount),
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                            if (viewModel.localLocationPrefixCount > 0L) {
+                                Text(
+                                    stringResource(
+                                        R.string.label_local_location_prefix_count,
+                                        viewModel.localLocationPrefixCount,
+                                    ),
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                OutlinedButton(
+                                    onClick = { viewModel.cancelLocationUpdate() },
+                                    modifier = Modifier.weight(1f)
+                                ) { Text(stringResource(R.string.action_cancel)) }
+                                Button(
+                                    onClick = { viewModel.confirmLocationUpdate() },
+                                    modifier = Modifier.weight(1f)
+                                ) { Text(stringResource(R.string.action_download_update)) }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
         // 测试拦截 Bottom Sheet：输入与结果两态，用 AnimatedContent 切换
         if (viewModel.showTestDialog) {
             ModalBottomSheet(onDismissRequest = { viewModel.hideTestDialog() }) {
@@ -922,7 +1029,7 @@ fun SettingsScreen(
         )
     }
     val overlaySummary = when {
-        viewModel.noNetworkQuery ->
+        !viewModel.locationOverlayAvailable ->
             stringResource(R.string.setting_category_overlay_network_disabled_summary)
         !viewModel.showLocationOverlay ->
             stringResource(R.string.setting_category_overlay_disabled_summary)

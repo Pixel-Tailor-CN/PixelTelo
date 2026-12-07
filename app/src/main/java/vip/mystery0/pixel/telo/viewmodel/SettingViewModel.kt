@@ -42,12 +42,14 @@ import vip.mystery0.pixel.telo.data.query.SelfHostedPairingResult
 import vip.mystery0.pixel.telo.data.query.SelfHostedTlsMode
 import vip.mystery0.pixel.telo.data.query.SelfHostedValidationResult
 import vip.mystery0.pixel.telo.data.query.VerifiedSelfHostedConfig
+import vip.mystery0.pixel.telo.data.remote.LocationSyncResponse
 import vip.mystery0.pixel.telo.data.remote.SyncResponse
 import vip.mystery0.pixel.telo.data.repository.BackupOptions
 import vip.mystery0.pixel.telo.data.repository.BackupPreview
 import vip.mystery0.pixel.telo.data.repository.BackupRepository
 import vip.mystery0.pixel.telo.data.repository.BlockedCallRepository
 import vip.mystery0.pixel.telo.data.repository.CheckResult
+import vip.mystery0.pixel.telo.data.repository.PhoneLocationRepository
 import vip.mystery0.pixel.telo.data.repository.QueryRepository
 import vip.mystery0.pixel.telo.data.repository.QuerySourceItem
 import vip.mystery0.pixel.telo.data.repository.QuerySourceState
@@ -57,6 +59,7 @@ import vip.mystery0.pixel.telo.data.repository.SyncRepository
 import vip.mystery0.pixel.telo.receiver.CallStateVibrationController
 import vip.mystery0.pixel.telo.worker.OfflineDatabaseUpdateScheduler
 import vip.mystery0.pixel.telo.worker.OfflineDatabaseDownloadScheduler
+import vip.mystery0.pixel.telo.worker.PhoneLocationDownloadScheduler
 
 /**
  * 备份/恢复操作的结果状态
@@ -133,6 +136,7 @@ class SettingViewModel : ViewModel(), KoinComponent {
     }
 
     private val syncRepository: SyncRepository by inject()
+    private val phoneLocationRepository: PhoneLocationRepository by inject()
     private val blockedCallRepository: BlockedCallRepository by inject()
     private val backupRepository: BackupRepository by inject()
     private val spamNumberRepository: SpamNumberRepository by inject()
@@ -242,13 +246,14 @@ class SettingViewModel : ViewModel(), KoinComponent {
 
     fun updateNoNetworkQuery(enabled: Boolean) {
         noNetworkQuery = enabled
+        val disableOverlay = enabled && !isLocationDbReady
         prefs.edit {
             putBoolean(KEY_NO_NETWORK_QUERY, enabled)
-            if (enabled) {
+            if (disableOverlay) {
                 putBoolean(KEY_SHOW_LOCATION_OVERLAY, false)
             }
         }
-        if (enabled) {
+        if (disableOverlay) {
             showLocationOverlay = false
         }
     }
@@ -344,12 +349,18 @@ class SettingViewModel : ViewModel(), KoinComponent {
         }
     }
 
+    var isLocationDbReady by mutableStateOf(phoneLocationRepository.isDatabaseReady.value)
+        private set
+
+    val locationOverlayAvailable: Boolean
+        get() = !noNetworkQuery || isLocationDbReady
+
     var showLocationOverlay by mutableStateOf(
-        prefs.getBoolean(KEY_SHOW_LOCATION_OVERLAY, false) && !noNetworkQuery
+        prefs.getBoolean(KEY_SHOW_LOCATION_OVERLAY, false) && (!noNetworkQuery || phoneLocationRepository.isDatabaseReady.value)
     )
 
     fun updateShowLocationOverlay(enabled: Boolean) {
-        val effectiveEnabled = enabled && !noNetworkQuery
+        val effectiveEnabled = enabled && locationOverlayAvailable
         showLocationOverlay = effectiveEnabled
         prefs.edit { putBoolean(KEY_SHOW_LOCATION_OVERLAY, effectiveEnabled) }
     }
@@ -511,13 +522,73 @@ class SettingViewModel : ViewModel(), KoinComponent {
     var downloadProgress by mutableFloatStateOf(0f)
         private set
 
+    // 离线归属地库同步与下载状态
+    var locationDbVersion by mutableStateOf("")
+        private set
+    var showLocationUpdateDialog by mutableStateOf<LocationSyncResponse?>(null)
+        private set
+    var localLocationPrefixCount by mutableLongStateOf(0L)
+        private set
+    var isLocationDownloading by mutableStateOf(false)
+        private set
+    var showLocationDownloadProgress by mutableStateOf(false)
+        private set
+    var locationDownloadStage by mutableStateOf("waiting")
+        private set
+    var locationDownloadProgress by mutableFloatStateOf(0f)
+        private set
+    fun hideLocationDownloadProgress() { showLocationDownloadProgress = false }
+
     init {
         offlineDbVersion = context.getString(R.string.msg_checking)
+        locationDbVersion = context.getString(R.string.msg_checking)
         viewModelScope.launch {
             syncRepository.versionFlow.collect { version ->
                 offlineDbVersion = version.ifBlank {
                     val v = syncRepository.getCurrentVersion()
                     v.ifBlank { context.getString(R.string.msg_not_found) }
+                }
+            }
+        }
+        viewModelScope.launch {
+            phoneLocationRepository.versionFlow.collect { version ->
+                locationDbVersion = version.ifBlank {
+                    val v = phoneLocationRepository.getCurrentVersion()
+                    v.ifBlank { context.getString(R.string.msg_not_found) }
+                }
+            }
+        }
+        viewModelScope.launch {
+            phoneLocationRepository.isDatabaseReady.collect { ready ->
+                isLocationDbReady = ready
+                if (ready && prefs.getBoolean(KEY_SHOW_LOCATION_OVERLAY, false)) {
+                    showLocationOverlay = true
+                } else if (!ready && noNetworkQuery) {
+                    showLocationOverlay = false
+                }
+            }
+        }
+        viewModelScope.launch {
+            PhoneLocationDownloadScheduler.observe(context).collect { workInfos ->
+                val work = PhoneLocationDownloadScheduler.latestWork(workInfos)
+                val skipped = work?.outputData?.getBoolean(PhoneLocationDownloadScheduler.KEY_SKIPPED, false) == true
+                isLocationDownloading = work != null && !work.state.isFinished
+                locationDownloadStage = when (work?.state) {
+                    WorkInfo.State.RUNNING -> work.progress.getString(PhoneLocationDownloadScheduler.KEY_STAGE) ?: "downloading"
+                    else -> "waiting"
+                }
+                if (!isLocationDownloading) showLocationDownloadProgress = false
+                locationDownloadProgress = if (work?.state == WorkInfo.State.SUCCEEDED && !skipped) 1f else {
+                    (work?.progress?.getInt(PhoneLocationDownloadScheduler.KEY_PROGRESS, 0) ?: 0) / 100f
+                }
+                when (work?.state) {
+                    WorkInfo.State.SUCCEEDED -> syncStatusMessage =
+                        if (skipped) null else context.getString(R.string.msg_update_success)
+                    WorkInfo.State.FAILED, WorkInfo.State.CANCELLED ->
+                        syncStatusMessage = context.getString(R.string.msg_update_failed)
+                    WorkInfo.State.ENQUEUED, WorkInfo.State.RUNNING, WorkInfo.State.BLOCKED ->
+                        syncStatusMessage = null
+                    null -> Unit
                 }
             }
         }
@@ -561,7 +632,10 @@ class SettingViewModel : ViewModel(), KoinComponent {
                     syncRepository.getCurrentVersion()
                 }
                 localRowCount = syncRepository.getLocalRowCount()
-                val response = syncRepository.checkUpdate(currentVersion)
+                val response = syncRepository.checkUpdateV2(
+                    spamVersion = currentVersion,
+                    locationVersion = phoneLocationRepository.getCurrentVersion(),
+                ).spamDb
 
                 if (response.hasUpdate) {
                     showUpdateDialog = response
@@ -572,6 +646,84 @@ class SettingViewModel : ViewModel(), KoinComponent {
             } catch (e: Exception) {
                 Log.w(TAG, "Error checking update", e)
                 syncStatusMessage = context.getString(R.string.msg_check_update_failed, e.message)
+            }
+        }
+    }
+
+    fun checkLocationUpdate() {
+        if (isLocationDownloading) {
+            showLocationDownloadProgress = true
+            return
+        }
+        viewModelScope.launch {
+            syncStatusMessage = context.getString(R.string.msg_checking_update)
+            try {
+                val currentLocationVersion = if (forceDownload) {
+                    ""
+                } else {
+                    phoneLocationRepository.getCurrentVersion()
+                }
+                localLocationPrefixCount = phoneLocationRepository.getLocalPrefixCount()
+                val response = syncRepository.checkUpdateV2(
+                    spamVersion = syncRepository.getCurrentVersion(),
+                    locationVersion = currentLocationVersion,
+                ).locationDb
+
+                if (response.hasUpdate) {
+                    showLocationUpdateDialog = response
+                    syncStatusMessage = null
+                } else {
+                    syncStatusMessage = context.getString(R.string.msg_already_latest_version)
+                }
+            } catch (e: Exception) {
+                Log.w(TAG, "Error checking location update", e)
+                syncStatusMessage = context.getString(R.string.msg_check_update_failed, e.message)
+            }
+        }
+    }
+
+    fun confirmLocationUpdate() {
+        val updateInfo = showLocationUpdateDialog ?: return
+        if (isLocationDownloading) return
+        isLocationDownloading = true
+        showLocationDownloadProgress = true
+        locationDownloadStage = "waiting"
+        showLocationUpdateDialog = null
+        locationDownloadProgress = 0f
+        syncStatusMessage = null
+        viewModelScope.launch {
+            try {
+                PhoneLocationDownloadScheduler.enqueue(context, updateInfo)
+            } catch (exception: CancellationException) {
+                throw exception
+            } catch (_: Exception) {
+                isLocationDownloading = false
+                syncStatusMessage = context.getString(R.string.msg_update_failed)
+                Log.w(TAG, "Unable to enqueue location database download")
+            }
+        }
+    }
+
+    fun cancelLocationUpdate() {
+        showLocationUpdateDialog = null
+    }
+
+    fun deleteLocationDatabase() {
+        updateAutoDownloadUpdate(false)
+        viewModelScope.launch {
+            try {
+                PhoneLocationDownloadScheduler.cancel(context)
+                phoneLocationRepository.deleteDatabase()
+                if (noNetworkQuery) {
+                    showLocationOverlay = false
+                    prefs.edit { putBoolean(KEY_SHOW_LOCATION_OVERLAY, false) }
+                }
+                syncStatusMessage = context.getString(R.string.msg_location_database_deleted)
+            } catch (exception: CancellationException) {
+                throw exception
+            } catch (_: Exception) {
+                syncStatusMessage = context.getString(R.string.msg_location_database_delete_failed)
+                Log.w(TAG, "Location database deletion failed")
             }
         }
     }

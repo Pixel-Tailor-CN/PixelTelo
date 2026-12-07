@@ -16,8 +16,9 @@
     <string name="setting_show_local_number_labels_summary">Show them in caller identification and call history.</string>
 
     <string name="setting_show_location_overlay">Show caller region</string>
-    <string name="setting_show_location_overlay_summary">Show region overlay on incoming and outgoing calls after online lookup (skipped for contacts, rejected calls, non-contact mode short-circuit, and some lock screens).</string>
-    <string name="setting_show_location_overlay_disabled_summary">Turn off No Network Query to use online caller region.</string>
+    <string name="setting_show_location_overlay_summary">Show region overlay on non-rejected incoming and outgoing calls (uses online data first, falls back to local location DB when offline; skipped on contacts and some lock screens).</string>
+    <string name="setting_show_location_overlay_disabled_summary">Turn off No Network Query or download the offline location database under Offline Data.</string>
+    <string name="setting_show_location_overlay_offline_ready_summary">Ready: displaying caller region overlay using the local offline location database.</string>
     <string name="setting_location_overlay_display_mode">Display mode</string>
     <string name="location_overlay_display_mode_fixed">Fixed duration</string>
     <string name="location_overlay_display_mode_until_call_end">Until the call ends</string>
@@ -592,4 +593,21 @@
     <string name="call_stranger_rule">Non-contact call rule</string>
     <string name="call_contact_unknown">Contact status unavailable; call allowed</string>
     <string name="call_remark_repeat_block">%1$s (repeat call, rejected)</string>
+    <string name="setting_offline_location_database">Offline location database</string>
+    <string name="setting_offline_location_database_summary">Current version: %1$s (enables offline overlay &amp; location rules)</string>
+    <string name="setting_offline_location_database_not_downloaded">Not downloaded · Enables offline region overlay and location allow/block rules</string>
+    <string name="setting_delete_location_database">Delete offline location database</string>
+    <string name="setting_delete_location_database_summary">Removes only the local location DB; keeps the spam number DB intact</string>
+    <string name="title_delete_location_database">Delete offline location database?</string>
+    <string name="msg_delete_location_database_confirm">Offline mode and network fallbacks will no longer resolve local regions or match location rules until downloaded again.</string>
+    <string name="msg_location_database_deleted">Offline location database deleted</string>
+    <string name="msg_location_database_delete_failed">Unable to delete the offline location database. Try again.</string>
+    <string name="title_downloading_location_data">Downloading offline location database</string>
+    <string name="title_new_location_version_detected">New offline location database available</string>
+    <string name="label_location_prefix_count">Number prefixes: %1$d</string>
+    <string name="label_location_region_count">Covered cities / area codes: %1$d</string>
+    <string name="label_local_location_prefix_count">Local prefixes: %1$d</string>
+    <string name="setting_location_overlay_offline_hint_action">Download offline location DB</string>
+    <string name="setting_location_overlay_offline_hint_summary">Download (~2 MB) to show region overlays even when offline, on weak networks, or in non-contact mode</string>
+    <string name="setting_requires_network_or_location_db">Requires online lookup or offline location database</string>
 </resources>

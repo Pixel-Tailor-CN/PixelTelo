@@ -32,11 +32,14 @@ import okhttp3.Callback
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.Response
+import retrofit2.HttpException
 import vip.mystery0.pixel.telo.data.MastDatabase
 import vip.mystery0.pixel.telo.data.PreservingMastOpenHelperFactory
 import vip.mystery0.pixel.telo.data.entity.SpamNumberEntity
+import vip.mystery0.pixel.telo.data.remote.LocationSyncResponse
 import vip.mystery0.pixel.telo.data.remote.SyncApi
 import vip.mystery0.pixel.telo.data.remote.SyncResponse
+import vip.mystery0.pixel.telo.data.remote.SyncV2Response
 
 class SyncRepository(
     private val context: Context,
@@ -83,6 +86,23 @@ class SyncRepository(
     }
 
     suspend fun checkUpdate(currentVersion: String): SyncResponse = syncApi.checkUpdate(currentVersion)
+
+    /** 调用官方 /api/v2/sync/check 同时检查骚扰库与归属地库；若服务端尚未上线 v2 则平滑降级至 v1。 */
+    suspend fun checkUpdateV2(spamVersion: String, locationVersion: String): SyncV2Response {
+        return try {
+            syncApi.checkUpdateV2(spamVersion = spamVersion, locationVersion = locationVersion)
+        } catch (exception: HttpException) {
+            if (exception.code() == 404) {
+                Log.i(TAG, "Sync v2 endpoint unavailable, falling back to v1")
+                SyncV2Response(
+                    spamDb = syncApi.checkUpdate(spamVersion),
+                    locationDb = LocationSyncResponse(hasUpdate = false),
+                )
+            } else {
+                throw exception
+            }
+        }
+    }
 
     suspend fun getCurrentVersion(): String = withContext(Dispatchers.IO) {
         databaseMutex.withLock {

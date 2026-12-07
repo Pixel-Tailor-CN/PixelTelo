@@ -134,4 +134,5 @@
     <string name="guide_overlay_hint_offline_disabled">悬浮窗：当前已关闭联网查询，不弹出归属地悬浮窗。</string>
     <string name="guide_overlay_hint_local_short_circuit">悬浮窗：第 1 关本机已直接裁决，未联网查询归属地，不弹出悬浮窗。</string>
     <string name="guide_overlay_hint_offline_fallback">悬浮窗：本次由离线库兜底命中且未拿到在线归属地，不弹出悬浮窗。</string>
+    <string name="guide_overlay_hint_local_db_show">悬浮窗：已安装本地归属地库，响铃或静音时将直接离线弹出归属地悬浮窗（部分系统锁屏界面可能受限）。</string>
 </resources>

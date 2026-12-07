@@ -23,15 +23,17 @@ object IncomingCallOverlayFormatter {
         info: PhoneLocationInfo?,
         resultType: ResultType,
     ): String {
-        val failureText = resultType.queryFailureSummaryRes()
-        if (failureText != null) return context.getString(failureText)
-
+        // 只要拿到了真实归属地（含在线超时后的本地归属地库兜底），优先展示归属地而不是错误文案。
         val region = listOfNotNull(
             info?.province?.trim()?.takeIf { it.isNotEmpty() },
             info?.city?.trim()?.takeIf { it.isNotEmpty() }
         ).joinToString(" ")
+        if (region.isNotEmpty()) return region
 
-        return region.ifEmpty { context.getString(R.string.overlay_unknown_location) }
+        val failureText = resultType.queryFailureSummaryRes()
+        if (failureText != null) return context.getString(failureText)
+
+        return context.getString(R.string.overlay_unknown_location)
     }
 
     /** 分别整理本地标签与数据源标签，trim 后为空则丢弃，不拼接。 */

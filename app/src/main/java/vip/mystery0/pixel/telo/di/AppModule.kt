@@ -36,6 +36,7 @@ import vip.mystery0.pixel.telo.data.repository.BackupRepository
 import vip.mystery0.pixel.telo.data.repository.BlockedCallRepository
 import vip.mystery0.pixel.telo.data.repository.ContactRepository
 import vip.mystery0.pixel.telo.data.repository.LocalNumberLabelRepository
+import vip.mystery0.pixel.telo.data.repository.PhoneLocationRepository
 import vip.mystery0.pixel.telo.data.repository.QueryRepository
 import vip.mystery0.pixel.telo.data.repository.SelfHostedConfigRepository
 import vip.mystery0.pixel.telo.data.repository.SpamNumberRepository
@@ -195,6 +196,13 @@ val appModule = module {
         SyncRepository(
             context = androidContext(),
             syncApi = get(named(OFFICIAL_SYNC)),
+            okHttpClient = get(named(OFFICIAL_SYNC)),
+        )
+    }
+
+    single {
+        PhoneLocationRepository(
+            context = androidContext(),
             okHttpClient = get(named(OFFICIAL_SYNC)),
         )
     }

@@ -2,6 +2,7 @@ package vip.mystery0.pixel.telo.ui.screen.settings
 
 import androidx.compose.foundation.layout.Column
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.Map
 import androidx.compose.material.icons.filled.OpenWith
 import androidx.compose.material.icons.filled.Palette
@@ -24,12 +25,12 @@ import vip.mystery0.pixel.telo.viewmodel.LocationOverlayDisplayMode
 import vip.mystery0.pixel.telo.viewmodel.LocationOverlayStyle
 import vip.mystery0.pixel.telo.viewmodel.SettingViewModel
 
-/** 悬浮窗分组；参数仍只受联网设置约束，不受显示开关约束。 */
+/** 悬浮窗分组；联网查询开启或本地离线归属地库就绪任一满足时即可启用。 */
 @Composable
 fun LocationOverlayPreferences(viewModel: SettingViewModel) {
     var showOverlayDurationDialog by remember { mutableStateOf(false) }
-    val locationOverlayEnabled = !viewModel.noNetworkQuery
-    val disabledSummary = stringResource(R.string.setting_requires_network_enabled)
+    val locationOverlayEnabled = viewModel.locationOverlayAvailable
+    val disabledSummary = stringResource(R.string.setting_requires_network_or_location_db)
 
     val rows = buildList {
         add(SettingsRowItem("show-location-overlay") { modifier ->
@@ -38,10 +39,11 @@ fun LocationOverlayPreferences(viewModel: SettingViewModel) {
                 checked = viewModel.showLocationOverlay,
                 title = stringResource(R.string.setting_show_location_overlay),
                 summary = stringResource(
-                    if (locationOverlayEnabled) {
-                        R.string.setting_show_location_overlay_summary
-                    } else {
-                        R.string.setting_show_location_overlay_disabled_summary
+                    when {
+                        !locationOverlayEnabled -> R.string.setting_show_location_overlay_disabled_summary
+                        viewModel.noNetworkQuery && viewModel.isLocationDbReady ->
+                            R.string.setting_show_location_overlay_offline_ready_summary
+                        else -> R.string.setting_show_location_overlay_summary
                     }
                 ),
                 icon = Icons.Default.Map,
@@ -49,6 +51,21 @@ fun LocationOverlayPreferences(viewModel: SettingViewModel) {
                 onCheckedChange = viewModel::updateShowLocationOverlay,
             )
         })
+        if (!viewModel.isLocationDbReady) {
+            add(SettingsRowItem("download-location-db-hint") { modifier ->
+                SettingsItemRow(
+                    modifier = modifier,
+                    title = stringResource(R.string.setting_location_overlay_offline_hint_action),
+                    summary = if (viewModel.isLocationDownloading) {
+                        stringResource(R.string.download_view_progress)
+                    } else {
+                        stringResource(R.string.setting_location_overlay_offline_hint_summary)
+                    },
+                    icon = Icons.Default.Download,
+                    onClick = viewModel::checkLocationUpdate,
+                )
+            })
+        }
         add(SettingsRowItem("location-display-mode") { modifier ->
             SettingsChoiceRow(
                 modifier = modifier,

@@ -5,7 +5,9 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.Download
+import androidx.compose.material.icons.filled.Map
 import androidx.compose.material.icons.filled.NotificationsNone
 import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material.icons.filled.Update
@@ -37,11 +39,21 @@ fun OfflineDatabasePreferences(
 ) {
     val context = LocalContext.current
     var showAutoCheckIntervalDialog by remember { mutableStateOf(false) }
+    var showDeleteLocationDialog by remember { mutableStateOf(false) }
     val notFoundText = stringResource(R.string.msg_not_found)
     val offlineDatabaseVersion = if (viewModel.offlineDbVersion == notFoundText) {
         stringResource(R.string.setting_offline_database_not_downloaded)
     } else {
         viewModel.offlineDbVersion
+    }
+    val locationDatabaseSummary = when {
+        viewModel.isLocationDownloading -> stringResource(R.string.download_view_progress)
+        viewModel.locationDbVersion.isBlank() || viewModel.locationDbVersion == notFoundText ->
+            stringResource(R.string.setting_offline_location_database_not_downloaded)
+        else -> stringResource(
+            R.string.setting_offline_location_database_summary,
+            viewModel.locationDbVersion,
+        )
     }
     val intervalSummary = if (viewModel.autoCheckUpdate) {
         stringResource(
@@ -54,21 +66,47 @@ fun OfflineDatabasePreferences(
 
     SettingsSection(title = stringResource(R.string.setting_group_number_database)) {
         SettingsGroup(
-            rows = listOf(
-            SettingsRowItem("offline-database") { modifier ->
-                SettingsItemRow(
-                    modifier = modifier,
-                    title = stringResource(R.string.setting_offline_database),
-                    summary = if (viewModel.isDownloading) stringResource(R.string.download_view_progress)
-                    else stringResource(
-                        R.string.setting_offline_database_summary,
-                        offlineDatabaseVersion,
-                    ),
-                    icon = Icons.Default.Update,
-                    onClick = viewModel::checkUpdate,
+            rows = buildList {
+                add(
+                    SettingsRowItem("offline-database") { modifier ->
+                        SettingsItemRow(
+                            modifier = modifier,
+                            title = stringResource(R.string.setting_offline_database),
+                            summary = if (viewModel.isDownloading) stringResource(R.string.download_view_progress)
+                            else stringResource(
+                                R.string.setting_offline_database_summary,
+                                offlineDatabaseVersion,
+                            ),
+                            icon = Icons.Default.Update,
+                            onClick = viewModel::checkUpdate,
+                        )
+                    },
                 )
+                add(
+                    SettingsRowItem("offline-location-database") { modifier ->
+                        SettingsItemRow(
+                            modifier = modifier,
+                            title = stringResource(R.string.setting_offline_location_database),
+                            summary = locationDatabaseSummary,
+                            icon = Icons.Default.Map,
+                            onClick = viewModel::checkLocationUpdate,
+                        )
+                    },
+                )
+                if (viewModel.isLocationDbReady) {
+                    add(
+                        SettingsRowItem("delete-location-database") { modifier ->
+                            SettingsItemRow(
+                                modifier = modifier,
+                                title = stringResource(R.string.setting_delete_location_database),
+                                summary = stringResource(R.string.setting_delete_location_database_summary),
+                                icon = Icons.Default.DeleteOutline,
+                                onClick = { showDeleteLocationDialog = true },
+                            )
+                        },
+                    )
+                }
             },
-            ),
         )
     }
 
@@ -169,6 +207,29 @@ fun OfflineDatabasePreferences(
             },
             dismissButton = {
                 OutlinedButton(onClick = { showAutoCheckIntervalDialog = false }) {
+                    Text(stringResource(R.string.action_cancel))
+                }
+            },
+        )
+    }
+
+    if (showDeleteLocationDialog) {
+        AlertDialog(
+            onDismissRequest = { showDeleteLocationDialog = false },
+            title = { Text(stringResource(R.string.title_delete_location_database)) },
+            text = { Text(stringResource(R.string.msg_delete_location_database_confirm)) },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        showDeleteLocationDialog = false
+                        viewModel.deleteLocationDatabase()
+                    },
+                ) {
+                    Text(stringResource(R.string.action_confirm))
+                }
+            },
+            dismissButton = {
+                OutlinedButton(onClick = { showDeleteLocationDialog = false }) {
                     Text(stringResource(R.string.action_cancel))
                 }
             },
