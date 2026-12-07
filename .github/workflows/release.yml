@@ -8,6 +8,8 @@ on:
 jobs:
   build-and-release:
     runs-on: ubuntu-latest
+    permissions:
+      contents: write # 创建 GitHub Release 并上传签名产物
 
     steps:
       - name: Checkout
@@ -25,8 +27,14 @@ jobs:
         uses: gradle/actions/setup-gradle@v4
 
       - name: Decode Keystore
+        env:
+          SIGN_KEY_STORE_BASE64: ${{ secrets.SIGN_KEY_STORE_BASE64 }}
+        shell: bash
         run: |
-          echo "${{ secrets.SIGN_KEY_STORE_BASE64 }}" | base64 -d > "$RUNNER_TEMP/release.jks"
+          set -euo pipefail
+          umask 077
+          printf '%s' "$SIGN_KEY_STORE_BASE64" | base64 -d > "$RUNNER_TEMP/release.jks"
+          test -s "$RUNNER_TEMP/release.jks"
 
       - name: Build Release Bundle
         env:
@@ -44,6 +52,10 @@ jobs:
             -o bundletool.jar
 
       - name: Extract Universal APK from AAB
+        env:
+          SIGN_KEY_STORE_PASSWORD: ${{ secrets.SIGN_KEY_STORE_PASSWORD }}
+          SIGN_KEY_ALIAS: ${{ secrets.SIGN_KEY_ALIAS }}
+          SIGN_KEY_PASSWORD: ${{ secrets.SIGN_KEY_PASSWORD }}
         run: |
           mkdir -p apk-output
           java -jar bundletool.jar build-apks \
@@ -51,9 +63,9 @@ jobs:
             --output=apk-output/app.apks \
             --mode=universal \
             --ks="$RUNNER_TEMP/release.jks" \
-            --ks-pass=pass:${{ secrets.SIGN_KEY_STORE_PASSWORD }} \
-            --ks-key-alias=${{ secrets.SIGN_KEY_ALIAS }} \
-            --key-pass=pass:${{ secrets.SIGN_KEY_PASSWORD }}
+            --ks-pass="pass:$SIGN_KEY_STORE_PASSWORD" \
+            --ks-key-alias="$SIGN_KEY_ALIAS" \
+            --key-pass="pass:$SIGN_KEY_PASSWORD"
           unzip apk-output/app.apks universal.apk -d apk-output/
           mv apk-output/universal.apk "apk-output/PixelTelo-${GITHUB_REF_NAME}.apk"
           cp app/build/outputs/bundle/release/app-release.aab \
@@ -71,3 +83,86 @@ jobs:
       - name: Cleanup Keystore
         if: always()
         run: rm -f "$RUNNER_TEMP/release.jks"
+
+  submit-to-google-play:
+    needs: build-and-release
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    # 避免并发提交 Google Play 编辑事务。
+    concurrency:
+      group: google-play-production
+      cancel-in-progress: false
+    permissions:
+      contents: read
+
+    steps:
+      - name: Validate Google Play secret
+        env:
+          GOOGLE_PLAY_SERVICE_ACCOUNT_JSON: ${{ secrets.GOOGLE_PLAY_SERVICE_ACCOUNT_JSON }}
+        shell: python3 {0}
+        run: |
+          import json
+          import os
+          import sys
+
+          raw = os.environ.get("GOOGLE_PLAY_SERVICE_ACCOUNT_JSON", "")
+          if not raw:
+              print("::error::missing required secret name=GOOGLE_PLAY_SERVICE_ACCOUNT_JSON")
+              sys.exit(1)
+          try:
+              account = json.loads(raw)
+              valid = (
+                  isinstance(account, dict)
+                  and account.get("type") == "service_account"
+                  and all(isinstance(account.get(key), str) and account[key].strip()
+                          for key in ("client_email", "private_key"))
+              )
+          except (ValueError, TypeError):
+              valid = False
+          if not valid:
+              print("::error::invalid service account json")
+              sys.exit(1)
+
+      - name: Get the signed bundle and notes from the GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release download "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" \
+            --pattern "PixelTelo-${GITHUB_REF_NAME}.aab" --output app-release.aab
+          gh release view "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" \
+            --json body --jq '.body' > CHANGELOG.md
+
+      - name: Prepare localized Google Play release notes
+        shell: python3 {0}
+        run: |
+          import re
+          from pathlib import Path
+
+          changelog = Path("CHANGELOG.md").read_text(encoding="utf-8").strip()
+          english = re.search(r"(?m)^【(?:Added|Fixed|Improved)】$", changelog)
+          boundary = english.start() if english else len(changelog)
+          notes = {"zh-CN": changelog[:boundary].strip(), "en-US": changelog[boundary:].strip()}
+          if not any(notes.values()):
+              raise SystemExit("The GitHub Release has no release notes.")
+          if notes["zh-CN"] and not notes["zh-CN"].startswith(("【新增】", "【修复】", "【优化】")):
+              raise SystemExit("Expected a localized category heading at the start of CHANGELOG.md.")
+
+          directory = Path("whatsnew")
+          directory.mkdir()
+          for language, text in notes.items():
+              if text:
+                  if len(text) > 500:
+                      raise SystemExit(f"{language} release notes exceed Google Play's 500-character limit.")
+                  (directory / f"whatsnew-{language}").write_text(text, encoding="utf-8")
+
+      - name: Submit production release for Google Play review
+        uses: r0adkll/upload-google-play@v1.1.5
+        with:
+          serviceAccountJsonPlainText: ${{ secrets.GOOGLE_PLAY_SERVICE_ACCOUNT_JSON }}
+          packageName: vip.mystery0.pixel.telo
+          releaseFiles: app-release.aab
+          releaseName: ${{ github.ref_name }}
+          whatsNewDirectory: whatsnew
+          track: production
+          status: completed
+          changesNotSentForReview: 'false'
