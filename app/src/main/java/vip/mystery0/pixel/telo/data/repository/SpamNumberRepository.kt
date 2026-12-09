@@ -423,13 +423,36 @@ class SpamNumberRepository : KoinComponent {
                 Log.w(TAG, "Contact presence unknown, allowing stranger-mode call")
                 return CheckResult(false, context.getString(R.string.call_contact_unknown), ResultType.PASS, 0, 0)
             }
-            // 此模式只依赖本地联系人与号码名单，不以骚扰标记或联网成功作为生效条件。
+            // 可选借助本地离线归属地库放行命中「归属地白名单」的来电（不触发联网查询，且仍晚于号码黑名单）。
+            var localLocation: PhoneLocationInfo? = null
+            if (strangerPolicy.allowLocationWhitelist) {
+                localLocation = lookupLocalLocationSafely(phoneNumber)
+                currentCoroutineContext().ensureActive()
+                val locationWhiteMatch = userListRepository.findWhiteListLocationMatch(localLocation)
+                if (locationWhiteMatch != null) {
+                    val label = locationWhiteMatch.remark
+                        ?: locationRuleLabel(locationWhiteMatch.phoneNumber)
+                    Log.i(TAG, "Stranger mode white list location hit")
+                    return CheckResult(
+                        shouldBlock = false,
+                        label = label,
+                        resultType = ResultType.WHITE_LIST,
+                        localCost = 0,
+                        networkCost = 0,
+                        locationInfo = localLocation,
+                        locationLookupAttempted = true,
+                    )
+                }
+            }
+            // 此模式只依赖本地联系人、号码名单与可选离线归属地白名单，不以骚扰标记或联网成功作为生效条件。
             return CheckResult(
                 shouldBlock = true,
                 label = context.getString(R.string.call_stranger_rule),
                 resultType = ResultType.INTERCEPT,
                 localCost = 0,
                 networkCost = 0,
+                locationInfo = localLocation,
+                locationLookupAttempted = localLocation != null,
                 strangerPolicy = strangerPolicy,
             )
         }

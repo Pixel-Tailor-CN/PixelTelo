@@ -14,6 +14,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.FactCheck
 import androidx.compose.material.icons.filled.Block
 import androidx.compose.material.icons.filled.ChevronRight
+import androidx.compose.material.icons.filled.Map
 import androidx.compose.material.icons.filled.NotificationsNone
 import androidx.compose.material.icons.filled.Repeat
 import androidx.compose.material.icons.filled.Schedule
@@ -59,7 +60,10 @@ fun InterceptBehaviorPreferences(
 ) {
     // 弹窗固定打开时的模式，防止保存到另一套策略。
     var repeatWindowMode by remember { mutableStateOf<Boolean?>(null) }
+    var showRequireLocationDbDialog by remember { mutableStateOf(false) }
     val strangerMode = viewModel.strangerCallsEnabled
+    val strangerAllowLocationWhitelist =
+        viewModel.strangerCallPolicy.allowLocationWhitelist && viewModel.isLocationDbReady
     val firstStrategy = if (strangerMode) viewModel.strangerCallPolicy.firstCall else viewModel.callHandlingStrategy
     val windowMinutes = if (strangerMode) viewModel.strangerCallPolicy.windowMinutes else viewModel.repeatCallWindowMinutes
     val blockCommunity by viewModel.blockCommunityReports.collectAsState()
@@ -89,73 +93,112 @@ fun InterceptBehaviorPreferences(
         InterceptFlowGuideBannerCard(onClick = onOpenFlowGuide)
         Text(
             stringResource(
-                if (strangerMode) R.string.stranger_rule_priority_explanation else R.string.rule_priority_explanation
+                when {
+                    strangerMode && strangerAllowLocationWhitelist ->
+                        R.string.stranger_rule_priority_with_location_explanation
+                    strangerMode -> R.string.stranger_rule_priority_explanation
+                    else -> R.string.rule_priority_explanation
+                }
             ),
             style = MaterialTheme.typography.bodySmall,
         )
         SettingsGroup(
-            rows = listOf(
-                SettingsRowItem("stranger-calls-enabled") { modifier ->
-                    SettingsSwitchRow(
-                        modifier = modifier,
-                        title = stringResource(R.string.setting_stranger_calls),
-                        summary = stringResource(
-                            if (contactsPermissionGranted) R.string.setting_stranger_calls_summary
-                            else R.string.setting_stranger_permission_required
-                        ),
-                        checked = strangerMode,
-                        icon = Icons.Default.Block,
-                        onCheckedChange = { enabled ->
-                            if (enabled && !contactsPermissionGranted) onRequestContactsPermission()
-                            else viewModel.updateStrangerCallsEnabled(enabled)
-                        },
+            rows = buildList {
+                add(
+                    SettingsRowItem("stranger-calls-enabled") { modifier ->
+                        SettingsSwitchRow(
+                            modifier = modifier,
+                            title = stringResource(R.string.setting_stranger_calls),
+                            summary = stringResource(
+                                if (contactsPermissionGranted) R.string.setting_stranger_calls_summary
+                                else R.string.setting_stranger_permission_required
+                            ),
+                            checked = strangerMode,
+                            icon = Icons.Default.Block,
+                            onCheckedChange = { enabled ->
+                                if (enabled && !contactsPermissionGranted) onRequestContactsPermission()
+                                else viewModel.updateStrangerCallsEnabled(enabled)
+                            },
+                        )
+                    }
+                )
+                if (strangerMode) {
+                    add(
+                        SettingsRowItem("stranger-allow-location-whitelist") { modifier ->
+                            SettingsSwitchRow(
+                                modifier = modifier,
+                                title = stringResource(R.string.setting_stranger_allow_location_whitelist),
+                                summary = stringResource(
+                                    if (viewModel.isLocationDbReady) {
+                                        R.string.setting_stranger_allow_location_whitelist_summary
+                                    } else {
+                                        R.string.setting_stranger_allow_location_whitelist_requires_db
+                                    }
+                                ),
+                                checked = strangerAllowLocationWhitelist,
+                                icon = Icons.Default.Map,
+                                onCheckedChange = { enabled ->
+                                    if (enabled && !viewModel.isLocationDbReady) {
+                                        showRequireLocationDbDialog = true
+                                    } else {
+                                        viewModel.updateStrangerAllowLocationWhitelist(enabled)
+                                    }
+                                },
+                            )
+                        }
                     )
-                },
-                SettingsRowItem("call-handling-strategy") { modifier ->
-                    SettingsChoiceRow(
-                        modifier = modifier,
-                        value = firstStrategy,
-                        options = CallHandlingStrategy.entries,
-                        onValueChange = { strategy ->
-                            if (strangerMode) viewModel.updateStrangerFirstCallStrategy(strategy)
-                            else viewModel.updateCallHandlingStrategy(strategy)
-                        },
-                        title = stringResource(
-                            if (strangerMode) R.string.setting_stranger_first_call else R.string.setting_call_handling_strategy
-                        ),
-                        summary = stringResource(
-                            if (strangerMode) R.string.setting_stranger_first_summary else R.string.setting_call_handling_summary,
-                            stringResource(firstStrategy.labelRes()),
-                        ),
-                        icon = Icons.Default.NotificationsNone,
-                        optionContent = { strategy ->
-                            Text(stringResource(strategy.labelRes()))
-                        },
-                    )
-                },
-                SettingsRowItem("community-block") { modifier ->
-                    SettingsSwitchRow(
-                        modifier = modifier,
-                        title = stringResource(R.string.community_block_setting),
-                        summary = if (strangerMode) stringResource(R.string.stranger_community_inactive) else communitySummary,
-                        checked = blockCommunity,
-                        icon = Icons.Default.Block,
-                        enabled = communityBlockEnabled && !strangerMode,
-                        onCheckedChange = viewModel::updateBlockCommunityReports,
-                    )
-                },
-                SettingsRowItem("community-trust-normal") { modifier ->
-                    SettingsSwitchRow(
-                        modifier = modifier,
-                        title = stringResource(R.string.community_trust_normal_setting),
-                        summary = if (strangerMode) stringResource(R.string.stranger_community_inactive) else communityNormalSummary,
-                        checked = trustCommunityNormal,
-                        icon = Icons.AutoMirrored.Filled.FactCheck,
-                        enabled = communityBlockEnabled && !strangerMode,
-                        onCheckedChange = viewModel::updateTrustCommunityNormal,
-                    )
-                },
-            ),
+                }
+                add(
+                    SettingsRowItem("call-handling-strategy") { modifier ->
+                        SettingsChoiceRow(
+                            modifier = modifier,
+                            value = firstStrategy,
+                            options = CallHandlingStrategy.entries,
+                            onValueChange = { strategy ->
+                                if (strangerMode) viewModel.updateStrangerFirstCallStrategy(strategy)
+                                else viewModel.updateCallHandlingStrategy(strategy)
+                            },
+                            title = stringResource(
+                                if (strangerMode) R.string.setting_stranger_first_call else R.string.setting_call_handling_strategy
+                            ),
+                            summary = stringResource(
+                                if (strangerMode) R.string.setting_stranger_first_summary else R.string.setting_call_handling_summary,
+                                stringResource(firstStrategy.labelRes()),
+                            ),
+                            icon = Icons.Default.NotificationsNone,
+                            optionContent = { strategy ->
+                                Text(stringResource(strategy.labelRes()))
+                            },
+                        )
+                    }
+                )
+                add(
+                    SettingsRowItem("community-block") { modifier ->
+                        SettingsSwitchRow(
+                            modifier = modifier,
+                            title = stringResource(R.string.community_block_setting),
+                            summary = if (strangerMode) stringResource(R.string.stranger_community_inactive) else communitySummary,
+                            checked = blockCommunity,
+                            icon = Icons.Default.Block,
+                            enabled = communityBlockEnabled && !strangerMode,
+                            onCheckedChange = viewModel::updateBlockCommunityReports,
+                        )
+                    }
+                )
+                add(
+                    SettingsRowItem("community-trust-normal") { modifier ->
+                        SettingsSwitchRow(
+                            modifier = modifier,
+                            title = stringResource(R.string.community_trust_normal_setting),
+                            summary = if (strangerMode) stringResource(R.string.stranger_community_inactive) else communityNormalSummary,
+                            checked = trustCommunityNormal,
+                            icon = Icons.AutoMirrored.Filled.FactCheck,
+                            enabled = communityBlockEnabled && !strangerMode,
+                            onCheckedChange = viewModel::updateTrustCommunityNormal,
+                        )
+                    }
+                )
+            },
         )
     }
 
@@ -226,6 +269,29 @@ fun InterceptBehaviorPreferences(
                     )
                 },
             ),
+        )
+    }
+
+    if (showRequireLocationDbDialog) {
+        AlertDialog(
+            onDismissRequest = { showRequireLocationDbDialog = false },
+            title = { Text(stringResource(R.string.title_stranger_require_location_db)) },
+            text = { Text(stringResource(R.string.msg_stranger_require_location_db)) },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        showRequireLocationDbDialog = false
+                        viewModel.checkLocationUpdate(enableStrangerLocationWhitelistAfterInstall = true)
+                    }
+                ) {
+                    Text(stringResource(R.string.action_download_now))
+                }
+            },
+            dismissButton = {
+                OutlinedButton(onClick = { showRequireLocationDbDialog = false }) {
+                    Text(stringResource(R.string.action_cancel))
+                }
+            },
         )
     }
 

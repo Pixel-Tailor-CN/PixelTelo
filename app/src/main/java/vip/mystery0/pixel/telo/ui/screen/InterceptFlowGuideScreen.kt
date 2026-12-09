@@ -147,6 +147,7 @@ fun InterceptFlowGuideScreen(
         settingViewModel.callHandlingStrategy,
         settingViewModel.repeatCallStrategy,
         settingViewModel.strangerCallPolicy,
+        settingViewModel.isLocationDbReady,
         blockCommunity,
         trustNormal,
     ) {
@@ -154,6 +155,8 @@ fun InterceptFlowGuideScreen(
             onlineQueryEnabled = !settingViewModel.noNetworkQuery,
             officialBackend = officialBackend,
             strangerModeEnabled = settingViewModel.strangerCallsEnabled,
+            strangerAllowLocationWhitelist =
+                settingViewModel.strangerCallPolicy.allowLocationWhitelist && settingViewModel.isLocationDbReady,
             normalStrategy = settingViewModel.callHandlingStrategy,
             repeatStrategy = settingViewModel.repeatCallStrategy,
             strangerFirstStrategy = settingViewModel.strangerCallPolicy.firstCall,
@@ -239,6 +242,7 @@ fun InterceptFlowGuideScreen(
 
     val appliedToastMsg = stringResource(R.string.guide_sandbox_applied_toast)
     val strangerPermMsg = stringResource(R.string.setting_stranger_permission_required)
+    val strangerLocDbRequiredMsg = stringResource(R.string.guide_sandbox_stranger_loc_white_requires_db)
     fun commitSandboxToRealSettings(contactsGranted: Boolean) {
         settingViewModel.updateNoNetworkQuery(!sandbox.onlineQueryEnabled)
         settingViewModel.updateCallHandlingStrategy(sandbox.normalStrategy)
@@ -247,6 +251,7 @@ fun InterceptFlowGuideScreen(
         settingViewModel.updateStrangerRepeatCallStrategy(sandbox.strangerRepeatStrategy)
         settingViewModel.updateBlockCommunityReports(sandbox.blockCommunitySpam)
         settingViewModel.updateTrustCommunityNormal(sandbox.trustCommunityNormal)
+        var locationDbMissingNotice = false
         if (sandbox.strangerModeEnabled) {
             if (contactsGranted) {
                 settingViewModel.updateStrangerCallsEnabled(true)
@@ -258,7 +263,18 @@ fun InterceptFlowGuideScreen(
         } else {
             settingViewModel.updateStrangerCallsEnabled(false)
         }
-        Toast.makeText(context, appliedToastMsg, Toast.LENGTH_SHORT).show()
+        if (sandbox.strangerAllowLocationWhitelist && !settingViewModel.isLocationDbReady) {
+            settingViewModel.updateStrangerAllowLocationWhitelist(false)
+            sandbox = sandbox.copy(strangerAllowLocationWhitelist = false)
+            locationDbMissingNotice = true
+        } else {
+            settingViewModel.updateStrangerAllowLocationWhitelist(sandbox.strangerAllowLocationWhitelist)
+        }
+        Toast.makeText(
+            context,
+            if (locationDbMissingNotice) strangerLocDbRequiredMsg else appliedToastMsg,
+            Toast.LENGTH_SHORT,
+        ).show()
     }
 
     val contactsPermissionRequester = rememberPermissionRequester { result ->
@@ -333,7 +349,10 @@ fun InterceptFlowGuideScreen(
                                     } else if (preset != InterceptDemoPreset.STRANGER_SHORT_CIRCUIT &&
                                         sandbox.strangerModeEnabled && !realSettings.strangerModeEnabled
                                     ) {
-                                        sandbox = sandbox.copy(strangerModeEnabled = false)
+                                        sandbox = sandbox.copy(
+                                            strangerModeEnabled = false,
+                                            strangerAllowLocationWhitelist = realSettings.strangerAllowLocationWhitelist,
+                                        )
                                     }
                                 },
                                 modifier = Modifier.height(34.dp),
@@ -690,6 +709,14 @@ private fun SandboxControlsCard(
                     checked = sandbox.strangerModeEnabled,
                     onCheckedChange = { onSandboxChange(sandbox.copy(strangerModeEnabled = it)) },
                 )
+                CompactSandboxSwitch(
+                    title = stringResource(R.string.guide_sandbox_stranger_loc_white),
+                    checked = sandbox.strangerAllowLocationWhitelist,
+                    enabled = sandbox.strangerModeEnabled,
+                    onCheckedChange = {
+                        onSandboxChange(sandbox.copy(strangerAllowLocationWhitelist = it))
+                    },
+                )
             }
 
             AnimatedVisibility(
@@ -711,6 +738,14 @@ private fun SandboxControlsCard(
                         title = stringResource(R.string.guide_sandbox_stranger_mode),
                         checked = sandbox.strangerModeEnabled,
                         onCheckedChange = { onSandboxChange(sandbox.copy(strangerModeEnabled = it)) },
+                    )
+                    CompactSandboxSwitch(
+                        title = stringResource(R.string.guide_sandbox_stranger_loc_white),
+                        checked = sandbox.strangerAllowLocationWhitelist,
+                        enabled = sandbox.strangerModeEnabled,
+                        onCheckedChange = {
+                            onSandboxChange(sandbox.copy(strangerAllowLocationWhitelist = it))
+                        },
                     )
                     CompactSandboxSwitch(
                         title = stringResource(R.string.guide_sandbox_community_spam),

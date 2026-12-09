@@ -623,4 +623,10 @@
     <string name="title_overlay_permission_needed">需要悬浮窗权限</string>
     <string name="msg_overlay_permission_needed">开启归属地悬浮窗需要先授予“显示在其他应用的上层”权限，请前往系统设置授权。</string>
     <string name="action_go_authorize">去授权</string>
+    <string name="setting_stranger_allow_location_whitelist">同时放行归属地白名单</string>
+    <string name="setting_stranger_allow_location_whitelist_summary">借助本地离线归属地库放行“规则 → 白名单”中的归属地来电，拦截其余外地或未知归属地陌生号码；号码黑名单仍优先拦截。</string>
+    <string name="setting_stranger_allow_location_whitelist_requires_db">需先下载本地离线归属地库（约 2 MB）；点击开启时将引导下载，装好后自动启用。</string>
+    <string name="stranger_rule_priority_with_location_explanation">通讯录与号码白名单优先放行，号码黑名单仍直接拦截；已开启归属地白名单放行，本地查得归属地命中白名单的号码也会放行，其余外地或未知归属地陌生号码按下方策略处理。不联网查询骚扰库，也不使用标签和社区规则。</string>
+    <string name="title_stranger_require_location_db">需先下载离线归属地库</string>
+    <string name="msg_stranger_require_location_db">陌生来电模式下放行归属地白名单完全在本地执行，需先下载离线归属地库（约 2 MB）。下载安装完成后将自动开启此开关。</string>
 </resources>

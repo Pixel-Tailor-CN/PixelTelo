@@ -57,7 +57,7 @@ Token 只发送到与已验证配置完全相同的 scheme、host 和有效端�
   Snapshot 或再次请求官方实时查询。
 * `QueryRepository.queryNumber()` 一次读取 Snapshot 和该 Backend 专属 source 配置，只发送用户启用且
   最近已知可用的 source；实时来电查询不会临时刷新 source 清单。
-* 确认存在于系统通讯录的号码最优先放行，其后依次执行号码白名单、号码黑名单、明确国际号码门禁与陌生来电模式。门禁通过后按查询模式分流：禁用联网时仅查本地 `mast.db`；未声明 `baseline` capability 的自建 Backend 先查本地 `mast.db` 再查自建；官方 Backend 或声明 `baseline` 的自建 Backend 采用**在线优先请求 + 本地 `mast.db` 并行预读兜底**（断网、超时、服务端错误或来电筛查接近 4.5 秒预算上限时无缝采用本地兜底结果）。`source == "pixel_text_hub"` 始终视为机构身份资料（`shouldBlock = false, PASS_BUT_NOTIFY, isIdentityProfile = true`），优先于社区覆盖但服从本地黑名单规则。
+* 确认存在于系统通讯录的号码最优先放行，其后依次执行号码白名单、号码黑名单、明确国际号码门禁与陌生来电模式（若同时开启「同时放行归属地白名单」，在陌生来电策略前仅通过本地离线归属地库匹配归属地白名单放行，不联网且不覆盖号码黑名单）。门禁通过后按查询模式分流：禁用联网时仅查本地 `mast.db`；未声明 `baseline` capability 的自建 Backend 先查本地 `mast.db` 再查自建；官方 Backend 或声明 `baseline` 的自建 Backend 采用**在线优先请求 + 本地 `mast.db` 并行预读兜底**（断网、超时、服务端错误或来电筛查接近 4.5 秒预算上限时无缝采用本地兜底结果）。`source == "pixel_text_hub"` 始终视为机构身份资料（`shouldBlock = false, PASS_BUT_NOTIFY, isIdentityProfile = true`），优先于社区覆盖但服从本地黑名单规则。
 * `SpamNumberRepository` 继续负责黑白名单、本地离线库和最终拦截决策。联网查询沿用用户配置并夹紧到
   1 至 10 秒的超时；所有联网失败统一放行。`NetworkFailureClassifier` 优先按稳定错误码区分参数错误、
   上游限流/超时/不可用、反馈凭据签发失败、内部异常；未知或缺失错误码按 HTTP 状态兜底，另外区分

@@ -16,6 +16,8 @@ data class StrangerCallPolicy(
     val repeatCall: CallHandlingStrategy,
     val windowMinutes: Int,
     val generation: Long,
+    /** 是否借助本地离线归属地库放行命中「归属地白名单」的陌生来电。 */
+    val allowLocationWhitelist: Boolean = false,
 )
 
 /** 设置页和来电筛查共用同一配置读取规则，避免旧设置迁移后两侧行为不一致。 */
@@ -26,6 +28,7 @@ class CallHandlingPreferences(private val preferences: SharedPreferences) {
         private const val KEY_STRANGER_FIRST = "stranger_first_call_strategy"
         private const val KEY_STRANGER_REPEAT = "stranger_repeat_call_strategy"
         private const val KEY_STRANGER_WINDOW = "stranger_repeat_call_window_minutes"
+        private const val KEY_STRANGER_ALLOW_LOCATION_WHITELIST = "stranger_allow_location_whitelist"
         private const val KEY_STRANGER_GENERATION = "stranger_call_policy_generation"
         private const val LEGACY_KEY_NOTIFY_ONLY = "notify_only"
     }
@@ -37,6 +40,7 @@ class CallHandlingPreferences(private val preferences: SharedPreferences) {
         repeatCall = readStrangerStrategy(KEY_STRANGER_REPEAT, CallHandlingStrategy.NOTIFY),
         windowMinutes = preferences.getInt(KEY_STRANGER_WINDOW, 3).coerceIn(1, 30),
         generation = preferences.getLong(KEY_STRANGER_GENERATION, 0),
+        allowLocationWhitelist = preferences.getBoolean(KEY_STRANGER_ALLOW_LOCATION_WHITELIST, false),
     )
 
     private fun readStrangerStrategy(key: String, default: CallHandlingStrategy): CallHandlingStrategy =
@@ -54,6 +58,7 @@ class CallHandlingPreferences(private val preferences: SharedPreferences) {
             putString(KEY_STRANGER_FIRST, policy.firstCall.name)
             putString(KEY_STRANGER_REPEAT, policy.repeatCall.name)
             putInt(KEY_STRANGER_WINDOW, policy.windowMinutes.coerceIn(1, 30))
+            putBoolean(KEY_STRANGER_ALLOW_LOCATION_WHITELIST, policy.allowLocationWhitelist)
             putLong(KEY_STRANGER_GENERATION, preferences.getLong(KEY_STRANGER_GENERATION, 0) + 1)
         }
     }

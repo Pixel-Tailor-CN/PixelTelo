@@ -155,6 +155,7 @@ data class InterceptSandboxState(
     val onlineQueryEnabled: Boolean,
     val officialBackend: Boolean,
     val strangerModeEnabled: Boolean,
+    val strangerAllowLocationWhitelist: Boolean = false,
     val normalStrategy: CallHandlingStrategy,
     val repeatStrategy: RepeatCallStrategy,
     val strangerFirstStrategy: CallHandlingStrategy,
@@ -168,6 +169,7 @@ data class InterceptSandboxState(
     fun differsFromReal(real: InterceptSandboxState): Boolean {
         return onlineQueryEnabled != real.onlineQueryEnabled ||
             strangerModeEnabled != real.strangerModeEnabled ||
+            strangerAllowLocationWhitelist != real.strangerAllowLocationWhitelist ||
             normalStrategy != real.normalStrategy ||
             repeatStrategy != real.repeatStrategy ||
             strangerFirstStrategy != real.strangerFirstStrategy ||
@@ -274,6 +276,7 @@ object InterceptFlowSimulator {
             InterceptDemoPreset.STRANGER_SHORT_CIRCUIT -> SimulatedCallProfile(
                 displayNumber = "139-0013-9000",
                 tagLabel = "",
+                inLocationWhitelist = true,
                 providerIsSpam = false,
                 offlineMastHit = false,
             )
@@ -408,19 +411,51 @@ object InterceptFlowSimulator {
         }
 
         if (sandbox.strangerModeEnabled) {
+            if (sandbox.strangerAllowLocationWhitelist && profile.inLocationWhitelist) {
+                val g1 = GateStepEvaluation(
+                    index = 0,
+                    titleRes = R.string.guide_gate1_title,
+                    badgeRes = R.string.guide_badge_allow,
+                    detailText = context.getString(R.string.guide_g1_stranger_loc_white_hit),
+                    status = GateStepStatus.DECIDED_ALLOW,
+                    subChecks = listOf(
+                        GateSubCheck(R.string.guide_sub_contacts, SubCheckState.CHECKED_PASS),
+                        GateSubCheck(R.string.guide_sub_num_white, SubCheckState.CHECKED_PASS),
+                        GateSubCheck(R.string.guide_sub_num_black, SubCheckState.CHECKED_PASS),
+                        GateSubCheck(R.string.guide_sub_intl, SubCheckState.CHECKED_PASS),
+                        GateSubCheck(R.string.guide_sub_loc_white, SubCheckState.MATCHED_ALLOW),
+                        GateSubCheck(R.string.guide_sub_stranger, SubCheckState.SKIPPED),
+                    ),
+                )
+                return finishEarlyAllow(
+                    g1 = g1,
+                    skippedDetail = skippedDetail,
+                    summary = context.getString(R.string.guide_g1_stranger_loc_white_hit),
+                )
+            }
+            val g1SubChecks = buildList {
+                add(GateSubCheck(R.string.guide_sub_contacts, SubCheckState.CHECKED_PASS))
+                add(GateSubCheck(R.string.guide_sub_num_white, SubCheckState.CHECKED_PASS))
+                add(GateSubCheck(R.string.guide_sub_num_black, SubCheckState.CHECKED_PASS))
+                add(GateSubCheck(R.string.guide_sub_intl, SubCheckState.CHECKED_PASS))
+                if (sandbox.strangerAllowLocationWhitelist) {
+                    add(GateSubCheck(R.string.guide_sub_loc_white, SubCheckState.CHECKED_PASS))
+                }
+                add(GateSubCheck(R.string.guide_sub_stranger, SubCheckState.MATCHED_BLOCK))
+            }
             val g1 = GateStepEvaluation(
                 index = 0,
                 titleRes = R.string.guide_gate1_title,
                 badgeRes = R.string.guide_badge_intercept,
-                detailText = context.getString(R.string.guide_g1_stranger_hit),
-                status = GateStepStatus.DECIDED_INTERCEPT,
-                subChecks = listOf(
-                    GateSubCheck(R.string.guide_sub_contacts, SubCheckState.CHECKED_PASS),
-                    GateSubCheck(R.string.guide_sub_num_white, SubCheckState.CHECKED_PASS),
-                    GateSubCheck(R.string.guide_sub_num_black, SubCheckState.CHECKED_PASS),
-                    GateSubCheck(R.string.guide_sub_intl, SubCheckState.CHECKED_PASS),
-                    GateSubCheck(R.string.guide_sub_stranger, SubCheckState.MATCHED_BLOCK),
+                detailText = context.getString(
+                    if (sandbox.strangerAllowLocationWhitelist) {
+                        R.string.guide_g1_stranger_loc_white_miss
+                    } else {
+                        R.string.guide_g1_stranger_hit
+                    }
                 ),
+                status = GateStepStatus.DECIDED_INTERCEPT,
+                subChecks = g1SubChecks,
             )
             val g2 = skippedGate(1, R.string.guide_gate2_title, skippedDetail)
             val g3 = skippedGate(2, R.string.guide_gate3_title, skippedDetail)

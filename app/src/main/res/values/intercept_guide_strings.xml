@@ -23,7 +23,7 @@
     <string name="guide_preset_priority_title">Allowlist vs Blocklist</string>
     <string name="guide_preset_priority_desc">Sample 0571-8899-0000 · Matches both Number Allowlist and Location/Tag Blocklist</string>
     <string name="guide_preset_stranger_title">Unknown Stranger</string>
-    <string name="guide_preset_stranger_desc">Sample 139-0013-9000 · Not in contacts and has no spam record</string>
+    <string name="guide_preset_stranger_desc">Sample 139-0013-9000 · Not in contacts, no spam record (region is in Location Allowlist)</string>
     <string name="guide_preset_offline_title">Offline Fallback Spam</string>
     <string name="guide_preset_offline_desc">Sample 010-5000-9999 · Network unreachable, matched in local mast.db</string>
 
@@ -32,6 +32,8 @@
     <string name="guide_sandbox_collapse">Collapse</string>
     <string name="guide_sandbox_online_query">Enable online query</string>
     <string name="guide_sandbox_stranger_mode">Screen unknown callers mode</string>
+    <string name="guide_sandbox_stranger_loc_white">Unknown mode: also allow location allowlist</string>
+    <string name="guide_sandbox_stranger_loc_white_requires_db">Download the offline location database first to enable location allowlist in Unknown Callers mode; other settings were applied</string>
     <string name="guide_sandbox_community_spam">Block community spam</string>
     <string name="guide_sandbox_community_normal">Trust community normal</string>
     <string name="guide_sandbox_force_block">Scenario option: Enable \"Force block\" on blocklist</string>
@@ -60,6 +62,7 @@
     <string name="guide_sub_num_white">Number Allow</string>
     <string name="guide_sub_num_black">Number Block</string>
     <string name="guide_sub_intl">International</string>
+    <string name="guide_sub_loc_white">Location Allow</string>
     <string name="guide_sub_stranger">Unknown Mode</string>
     <string name="guide_sub_online">Online Query</string>
     <string name="guide_sub_mast_db">Local mast.db</string>
@@ -89,6 +92,8 @@
     <string name="guide_g1_num_black_hit">Matched local Number Blocklist — skips lookup and jumps straight to Gate 4 for handling.</string>
     <string name="guide_g1_intl_hit">Explicit international number — skips domestic spam lookup and allows the call.</string>
     <string name="guide_g1_stranger_hit">Unknown Callers mode is active and number is not in Contacts/Allowlist — skips lookup and jumps to Gate 4.</string>
+    <string name="guide_g1_stranger_loc_white_hit">Unknown Callers mode and location allowlist are active — matched local offline Location Allowlist without network lookup and allowed immediately.</string>
+    <string name="guide_g1_stranger_loc_white_miss">Unknown Callers mode and location allowlist are active, but caller is not in Contacts, Number Allowlist, or Location Allowlist — skips lookup and jumps to Gate 4.</string>
     <string name="guide_g1_pass">No contact or number-level match, proceeding to Gate 2 for caller lookup.</string>
 
     <string name="guide_g2_offline_only_hit">Online query is disabled; matched \"%1$s\" in local mast.db, proceeding to Gate 3.</string>

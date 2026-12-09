@@ -628,4 +628,10 @@
     <string name="title_overlay_permission_needed">Overlay permission required</string>
     <string name="msg_overlay_permission_needed">Showing the caller region overlay requires the \"Display over other apps\" permission in system settings.</string>
     <string name="action_go_authorize">Grant permission</string>
+    <string name="setting_stranger_allow_location_whitelist">Allow whitelisted caller regions</string>
+    <string name="setting_stranger_allow_location_whitelist_summary">Use the local offline location DB to allow callers matching your region whitelist while screening other out-of-region or unknown non-contacts. Number blacklists still apply first.</string>
+    <string name="setting_stranger_allow_location_whitelist_requires_db">Requires the local offline location database (~2 MB). Turn on to download and enable automatically.</string>
+    <string name="stranger_rule_priority_with_location_explanation">Contacts and number whitelist matches are allowed first, and number blacklist rules still apply. Callers matching your region whitelist via the local location DB are also allowed; other out-of-region or unknown non-contacts follow the policies below without network spam queries.</string>
+    <string name="title_stranger_require_location_db">Offline location database required</string>
+    <string name="msg_stranger_require_location_db">Allowing whitelisted caller regions in non-contact mode runs fully on-device and requires the offline location database (~2 MB). This option will turn on automatically once installed.</string>
 </resources>

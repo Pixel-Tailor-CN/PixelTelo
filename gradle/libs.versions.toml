@@ -3,7 +3,7 @@ agp = "9.5.3"
 kotlin = "2.5.0"
 ksp = "2.3.15"
 
-app-version = "1.5.3"
+app-version = "1.5.4"
 android-compileSdk = "37.2"
 android-minSdk = "29"
 android-targetSdk = "37"

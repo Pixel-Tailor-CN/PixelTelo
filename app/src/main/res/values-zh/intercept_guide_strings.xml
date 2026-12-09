@@ -23,7 +23,7 @@
     <string name="guide_preset_priority_title">白名单 vs 黑名单</string>
     <string name="guide_preset_priority_desc">模拟号 0571-8899-0000 · 同时命中「号码白名单」与「归属地/标签黑名单」</string>
     <string name="guide_preset_stranger_title">普通陌生号码</string>
-    <string name="guide_preset_stranger_desc">模拟号 139-0013-9000 · 不在通讯录且无任何骚扰标记的陌生来电</string>
+    <string name="guide_preset_stranger_desc">模拟号 139-0013-9000 · 不在通讯录、无骚扰标记（归属地已加入归属地白名单）</string>
     <string name="guide_preset_offline_title">弱网/断网骚扰号</string>
     <string name="guide_preset_offline_desc">模拟号 010-5000-9999 · 模拟信号受阻在线超时，本机离线库已收录</string>
 
@@ -32,6 +32,8 @@
     <string name="guide_sandbox_collapse">收起开关</string>
     <string name="guide_sandbox_online_query">启用联网查询</string>
     <string name="guide_sandbox_stranger_mode">拦截陌生来电模式</string>
+    <string name="guide_sandbox_stranger_loc_white">陌生模式：同时放行归属地白名单</string>
+    <string name="guide_sandbox_stranger_loc_white_requires_db">「同时放行归属地白名单」需要先在离线号码库中下载离线归属地库，其余设置已应用</string>
     <string name="guide_sandbox_community_spam">拦截社区标记骚扰</string>
     <string name="guide_sandbox_community_normal">信任社区正常标记</string>
     <string name="guide_sandbox_force_block">场景附加：黑名单勾选「强制拦截」</string>
@@ -60,6 +62,7 @@
     <string name="guide_sub_num_white">号码白名单</string>
     <string name="guide_sub_num_black">号码黑名单</string>
     <string name="guide_sub_intl">国际号码</string>
+    <string name="guide_sub_loc_white">归属地白名单</string>
     <string name="guide_sub_stranger">陌生模式</string>
     <string name="guide_sub_online">在线查询</string>
     <string name="guide_sub_mast_db">本地离线库</string>
@@ -89,6 +92,8 @@
     <string name="guide_g1_num_black_hit">命中本地「号码黑名单」，无需联网或查离线库，直接跳至第 4 关执行处置。</string>
     <string name="guide_g1_intl_hit">识别为明确非中国国际号码，跳过国内骚扰库直接放行。</string>
     <string name="guide_g1_stranger_hit">已开启「拦截陌生来电」且号码不在通讯录/号码白名单，直接跳过查库与联网，交由第 4 关按陌生策略处置。</string>
+    <string name="guide_g1_stranger_loc_white_hit">已开启「拦截陌生来电」与「同时放行归属地白名单」，本地离线归属地库命中归属地白名单，不联网直接放行。</string>
+    <string name="guide_g1_stranger_loc_white_miss">已开启「拦截陌生来电」与「同时放行归属地白名单」，但号码不在通讯录、号码白名单或归属地白名单内，跳过查库并交由第 4 关按陌生策略处置。</string>
     <string name="guide_g1_pass">未命中通讯录与号码级名单，且未开启陌生模式短路，进入第 2 关查询身份。</string>
 
     <string name="guide_g2_offline_only_hit">已关闭联网查询，仅检索本机 mast.db 离线库并命中「%1$s」，进入第 3 关比对标签规则。</string>

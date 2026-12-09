@@ -250,6 +250,12 @@ class SettingViewModel : ViewModel(), KoinComponent {
         strangerCallPolicy = callHandlingPreferences.readStrangerPolicy()
     }
 
+    fun updateStrangerAllowLocationWhitelist(enabled: Boolean) {
+        if (enabled && !isLocationDbReady) return
+        callHandlingPreferences.setStrangerPolicy(strangerCallPolicy.copy(allowLocationWhitelist = enabled))
+        strangerCallPolicy = callHandlingPreferences.readStrangerPolicy()
+    }
+
     var noNetworkQuery by mutableStateOf(prefs.getBoolean(KEY_NO_NETWORK_QUERY, false))
 
     fun updateNoNetworkQuery(enabled: Boolean) {
@@ -568,6 +574,7 @@ class SettingViewModel : ViewModel(), KoinComponent {
     var locationDownloadProgress by mutableFloatStateOf(0f)
         private set
     private var pendingEnableOverlayAfterLocationDownload = false
+    private var pendingEnableStrangerLocationWhitelistAfterDownload = false
     fun hideLocationDownloadProgress() { showLocationDownloadProgress = false }
 
     init {
@@ -592,6 +599,10 @@ class SettingViewModel : ViewModel(), KoinComponent {
         viewModelScope.launch {
             phoneLocationRepository.isDatabaseReady.collect { ready ->
                 isLocationDbReady = ready
+                if (ready && pendingEnableStrangerLocationWhitelistAfterDownload) {
+                    pendingEnableStrangerLocationWhitelistAfterDownload = false
+                    updateStrangerAllowLocationWhitelist(true)
+                }
                 if (ready && (pendingEnableOverlayAfterLocationDownload ||
                         prefs.getBoolean(KEY_SHOW_LOCATION_OVERLAY, false))
                 ) {
@@ -635,10 +646,16 @@ class SettingViewModel : ViewModel(), KoinComponent {
                             showLocationOverlay = true
                             prefs.edit { putBoolean(KEY_SHOW_LOCATION_OVERLAY, true) }
                         }
+                        if (!skipped && pendingEnableStrangerLocationWhitelistAfterDownload) {
+                            pendingEnableStrangerLocationWhitelistAfterDownload = false
+                            isLocationDbReady = true
+                            updateStrangerAllowLocationWhitelist(true)
+                        }
                         syncStatusMessage = if (skipped) null else context.getString(R.string.msg_update_success)
                     }
                     WorkInfo.State.FAILED, WorkInfo.State.CANCELLED -> {
                         pendingEnableOverlayAfterLocationDownload = false
+                        pendingEnableStrangerLocationWhitelistAfterDownload = false
                         syncStatusMessage = context.getString(R.string.msg_update_failed)
                     }
                     WorkInfo.State.ENQUEUED, WorkInfo.State.RUNNING, WorkInfo.State.BLOCKED ->
@@ -705,9 +722,15 @@ class SettingViewModel : ViewModel(), KoinComponent {
         }
     }
 
-    fun checkLocationUpdate(enableOverlayAfterInstall: Boolean = false) {
+    fun checkLocationUpdate(
+        enableOverlayAfterInstall: Boolean = false,
+        enableStrangerLocationWhitelistAfterInstall: Boolean = false,
+    ) {
         if (enableOverlayAfterInstall) {
             pendingEnableOverlayAfterLocationDownload = true
+        }
+        if (enableStrangerLocationWhitelistAfterInstall) {
+            pendingEnableStrangerLocationWhitelistAfterDownload = true
         }
         if (isLocationDownloading) {
             showLocationDownloadProgress = true
@@ -731,17 +754,26 @@ class SettingViewModel : ViewModel(), KoinComponent {
                     showLocationUpdateDialog = response
                     syncStatusMessage = null
                 } else {
-                    if (enableOverlayAfterInstall && phoneLocationRepository.isDatabaseReady.value) {
+                    val readyNow = phoneLocationRepository.isDatabaseReady.value
+                    if (enableOverlayAfterInstall) {
                         pendingEnableOverlayAfterLocationDownload = false
-                        updateShowLocationOverlay(true)
-                    } else if (enableOverlayAfterInstall) {
-                        pendingEnableOverlayAfterLocationDownload = false
+                        if (readyNow) updateShowLocationOverlay(true)
+                    }
+                    if (enableStrangerLocationWhitelistAfterInstall) {
+                        pendingEnableStrangerLocationWhitelistAfterDownload = false
+                        if (readyNow) {
+                            isLocationDbReady = true
+                            updateStrangerAllowLocationWhitelist(true)
+                        }
                     }
                     syncStatusMessage = context.getString(R.string.msg_already_latest_version)
                 }
             } catch (e: Exception) {
                 if (enableOverlayAfterInstall) {
                     pendingEnableOverlayAfterLocationDownload = false
+                }
+                if (enableStrangerLocationWhitelistAfterInstall) {
+                    pendingEnableStrangerLocationWhitelistAfterDownload = false
                 }
                 Log.w(TAG, "Error checking location update", e)
                 syncStatusMessage = context.getString(R.string.msg_check_update_failed, e.message)
@@ -773,16 +805,21 @@ class SettingViewModel : ViewModel(), KoinComponent {
 
     fun cancelLocationUpdate() {
         pendingEnableOverlayAfterLocationDownload = false
+        pendingEnableStrangerLocationWhitelistAfterDownload = false
         showLocationUpdateDialog = null
     }
 
     fun deleteLocationDatabase() {
         pendingEnableOverlayAfterLocationDownload = false
+        pendingEnableStrangerLocationWhitelistAfterDownload = false
         updateAutoDownloadUpdate(false)
         viewModelScope.launch {
             try {
                 PhoneLocationDownloadScheduler.cancel(context)
                 phoneLocationRepository.deleteDatabase()
+                if (strangerCallPolicy.allowLocationWhitelist) {
+                    updateStrangerAllowLocationWhitelist(false)
+                }
                 if (!locationOverlayAvailable) {
                     showLocationOverlay = false
                     prefs.edit { putBoolean(KEY_SHOW_LOCATION_OVERLAY, false) }
