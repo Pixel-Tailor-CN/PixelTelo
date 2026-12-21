@@ -98,7 +98,7 @@ Token 只发送到与已验证配置完全相同的 scheme、host 和有效端�
 * `ReportDeviceIdentityStore` 在 `noBackupFilesDir` 用 AtomicFile 保存 32 字节随机身份，请求编码为无 padding base64url。
   管理请求与重建互斥，损坏返回显式错误，重建需要确认。ID 不进入 UI、备份、日志或 SavedState。
 * AppDatabase v12–v13 保存独立 `reportTokenState`、`reportSubmittedKind`、凭据号码／到期信息与历史快照（`communityStatus`、`communityBlockApplied`、`communityNormalStatus`、`communityDecision`、`providerIsSpam`、`offlineFallbackApplied`）。上报用途与 `FeedbackStatus` 分离；手动重查局部回写查询元数据与原始 `providerIsSpam` 而不覆盖历史来电处置事实。
-* 查询可选扩展以 JsonElement 独立容错；自建的 community、expiry、Token 与请求侧 `community_options` 在 Backend 边界严格隔离。`CommunityReportPreferences` 统一维护默认关闭的“拦截社区标记号码”与“信任社区正常标记”两个开关，并纳入官方查询复用键与 `CommunityQueryEpoch` 代次校验。
+* 查询可选扩展以 JsonElement 独立容错；自建的 community、expiry、Token 与请求侧 `community_options` 在 Backend 边界严格隔离。`CommunityReportPreferences` 统一维护默认关闭的“拦截社区标记号码”与“信任社区正常标记”两个开关，并支持可选的社区骚扰/正常生效阈值。阈值留空跟随服务端默认，允许 1–10000，纳入官方查询复用键与 `CommunityQueryEpoch` 代次校验，设置变更会清除官方复用并通知 Directory 刷新。
 * 手动备份 v8 只导出社区双向历史与离线兜底展示快照，不导出身份、Token、feedbackPhone、到期信息或用途状态，恢复不填充实时缓存。
 * `CommunityQueryEpoch` 和接收时单调时间保护共享、Direct、force、手动查询及最终展示，增强有效期最多 60 秒。
   原始查询复用不缓存最终拦截决定。提交／撤回已发送时即使取消或响应丢失，也保守推进代次并移除官方复用，

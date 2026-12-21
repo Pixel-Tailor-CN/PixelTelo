@@ -267,10 +267,7 @@ class QueryRepository(
             lease.ensureUsable()
             val requestEpoch = communityEpoch.current()
             val effectiveCommunityOptions = if (snapshot.type == QueryBackendType.OFFICIAL) {
-                explicitCommunityOptions ?: QueryCommunityOptions(
-                    blockSpam = communityPreferences.blockEnabled.value,
-                    trustNormal = communityPreferences.trustNormalEnabled.value,
-                )
+                explicitCommunityOptions ?: communityPreferences.currentQueryOptions()
             } else {
                 null
             }

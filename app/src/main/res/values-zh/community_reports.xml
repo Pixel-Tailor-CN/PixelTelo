@@ -49,6 +49,18 @@
     <string name="community_trust_normal_setting">信任社区正常标记</string>
     <string name="community_trust_normal_summary">默认关闭；开启后在官方联网查询中，达到社区正常纠错阈值的误标号码将改为放行，本地黑名单规则仍优先。</string>
     <string name="community_trust_normal_disabled_summary">需开启联网查询并使用官方服务；本地黑白名单规则仍优先。</string>
+    <string name="community_spam_threshold_setting">社区骚扰生效阈值</string>
+    <string name="community_normal_threshold_setting">社区正常生效阈值</string>
+    <string name="community_threshold_follow_server">跟随服务端默认</string>
+    <plurals name="community_threshold_custom">
+        <item quantity="other">自定义：%1$d 票</item>
+    </plurals>
+    <string name="community_threshold_input_hint">留空即跟随服务端默认。请输入 1–10000 的整数。</string>
+    <string name="community_threshold_invalid">请输入 1–10000 的整数。</string>
+    <string name="community_threshold_restore_default">恢复默认</string>
+    <string name="community_threshold_disabled_summary">需开启官方联网查询后此设置才会生效。</string>
+    <string name="community_spam_threshold_risk">风险：单次骚扰上报即可触发提示或拦截，误报与恶意标记影响较大。</string>
+    <string name="community_normal_threshold_risk">风险：单次正常标记即可触发提示或放行，可能漏拦骚扰或误放行。</string>
     <string name="community_backup_notice">系统备份及设备迁移不包含通话记录、名单和本地标签，请使用本页手动备份。手动备份包含社区历史展示，不包含上报身份或反馈凭据。</string>
     <string name="community_reset_identity">建立新上报身份</string>
     <string name="community_reset_confirm">当前身份无法使用。建立新身份后无法再查询、撤回或删除旧身份的上报，且不能恢复。是否继续？</string>

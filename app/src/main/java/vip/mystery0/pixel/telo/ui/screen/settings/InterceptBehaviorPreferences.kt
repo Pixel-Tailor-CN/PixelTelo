@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.FactCheck
@@ -27,6 +28,8 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -39,11 +42,14 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.text.input.KeyboardType
 import vip.mystery0.pixel.telo.R
 import vip.mystery0.pixel.telo.data.preferences.CallHandlingStrategy
+import vip.mystery0.pixel.telo.data.preferences.CommunityReportPreferences
 import vip.mystery0.pixel.telo.data.query.QueryBackendState
 import vip.mystery0.pixel.telo.data.query.QueryBackendType
 import vip.mystery0.pixel.telo.viewmodel.RepeatCallStrategy
@@ -61,6 +67,7 @@ fun InterceptBehaviorPreferences(
     // 弹窗固定打开时的模式，防止保存到另一套策略。
     var repeatWindowMode by remember { mutableStateOf<Boolean?>(null) }
     var showRequireLocationDbDialog by remember { mutableStateOf(false) }
+    var thresholdDialog by remember { mutableStateOf<CommunityThresholdKind?>(null) }
     val strangerMode = viewModel.strangerCallsEnabled
     val strangerAllowLocationWhitelist =
         viewModel.strangerCallPolicy.allowLocationWhitelist && viewModel.isLocationDbReady
@@ -68,6 +75,8 @@ fun InterceptBehaviorPreferences(
     val windowMinutes = if (strangerMode) viewModel.strangerCallPolicy.windowMinutes else viewModel.repeatCallWindowMinutes
     val blockCommunity by viewModel.blockCommunityReports.collectAsState()
     val trustCommunityNormal by viewModel.trustCommunityNormal.collectAsState()
+    val communitySpamThreshold by viewModel.communitySpamThreshold.collectAsState()
+    val communityNormalThreshold by viewModel.communityNormalThreshold.collectAsState()
     val selfHostedSelected = when (backendState) {
         is QueryBackendState.Ready -> backendState.type == QueryBackendType.SELF_HOSTED
         is QueryBackendState.Blocked -> true
@@ -195,6 +204,32 @@ fun InterceptBehaviorPreferences(
                             icon = Icons.AutoMirrored.Filled.FactCheck,
                             enabled = communityBlockEnabled && !strangerMode,
                             onCheckedChange = viewModel::updateTrustCommunityNormal,
+                        )
+                    }
+                )
+                add(
+                    SettingsRowItem("community-spam-threshold") { modifier ->
+                        CommunityThresholdRow(
+                            modifier = modifier,
+                            kind = CommunityThresholdKind.SPAM,
+                            threshold = communitySpamThreshold,
+                            enabled = communityBlockEnabled && !strangerMode,
+                            strangerMode = strangerMode,
+                            communityEnabled = communityBlockEnabled,
+                            onClick = { thresholdDialog = CommunityThresholdKind.SPAM },
+                        )
+                    }
+                )
+                add(
+                    SettingsRowItem("community-normal-threshold") { modifier ->
+                        CommunityThresholdRow(
+                            modifier = modifier,
+                            kind = CommunityThresholdKind.NORMAL,
+                            threshold = communityNormalThreshold,
+                            enabled = communityBlockEnabled && !strangerMode,
+                            strangerMode = strangerMode,
+                            communityEnabled = communityBlockEnabled,
+                            onClick = { thresholdDialog = CommunityThresholdKind.NORMAL },
                         )
                     }
                 )
@@ -338,6 +373,113 @@ fun InterceptBehaviorPreferences(
             },
         )
     }
+
+    thresholdDialog?.let { kind ->
+        CommunityThresholdDialog(
+            kind = kind,
+            current = if (kind == CommunityThresholdKind.SPAM) communitySpamThreshold else communityNormalThreshold,
+            onDismiss = { thresholdDialog = null },
+            onSave = { value ->
+                if (kind == CommunityThresholdKind.SPAM) viewModel.updateCommunitySpamThreshold(value)
+                else viewModel.updateCommunityNormalThreshold(value)
+                thresholdDialog = null
+            },
+        )
+    }
+}
+
+private enum class CommunityThresholdKind { SPAM, NORMAL }
+
+@Composable
+private fun CommunityThresholdRow(
+    modifier: Modifier,
+    kind: CommunityThresholdKind,
+    threshold: Int?,
+    enabled: Boolean,
+    strangerMode: Boolean,
+    communityEnabled: Boolean,
+    onClick: () -> Unit,
+) {
+    val title = stringResource(if (kind == CommunityThresholdKind.SPAM) R.string.community_spam_threshold_setting else R.string.community_normal_threshold_setting)
+    val summary = when {
+        strangerMode -> stringResource(R.string.stranger_community_inactive)
+        !communityEnabled -> stringResource(R.string.community_threshold_disabled_summary)
+        threshold == null -> stringResource(R.string.community_threshold_follow_server)
+        else -> pluralStringResource(R.plurals.community_threshold_custom, threshold, threshold)
+    }
+    SettingsItemRow(
+        modifier = modifier,
+        title = title,
+        summary = summary,
+        summaryContent = if (enabled && threshold == 1) {
+            { Text(stringResource(if (kind == CommunityThresholdKind.SPAM) R.string.community_spam_threshold_risk else R.string.community_normal_threshold_risk), color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
+        } else null,
+        icon = if (kind == CommunityThresholdKind.SPAM) Icons.Default.Block else Icons.AutoMirrored.Filled.FactCheck,
+        enabled = enabled,
+        onClick = onClick,
+    )
+}
+
+@Composable
+private fun CommunityThresholdDialog(
+    kind: CommunityThresholdKind,
+    current: Int?,
+    onDismiss: () -> Unit,
+    onSave: (Int?) -> Unit,
+) {
+    var input by remember(kind, current) { mutableStateOf(current?.toString().orEmpty()) }
+    val parsed = input.toIntOrNull()
+    val valid = input.isEmpty() || (
+        input.all { ch -> ch in '0'..'9' } &&
+            parsed != null &&
+            parsed in CommunityReportPreferences.MIN_CUSTOM_THRESHOLD..CommunityReportPreferences.MAX_CUSTOM_THRESHOLD
+    )
+    val hasInvalid = input.isNotEmpty() && !valid
+    val isRisk = parsed == 1
+    val title = stringResource(if (kind == CommunityThresholdKind.SPAM) R.string.community_spam_threshold_setting else R.string.community_normal_threshold_setting)
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(title) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedTextField(
+                    modifier = Modifier.fillMaxWidth(),
+                    value = input,
+                    onValueChange = { input = it.filter { ch -> ch in '0'..'9' }.take(6) },
+                    singleLine = true,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                    placeholder = { Text(stringResource(R.string.community_threshold_follow_server)) },
+                    supportingText = { Text(if (hasInvalid) stringResource(R.string.community_threshold_invalid) else stringResource(R.string.community_threshold_input_hint)) },
+                    isError = hasInvalid,
+                )
+                if (isRisk) {
+                    Surface(
+                        modifier = Modifier.fillMaxWidth(),
+                        color = MaterialTheme.colorScheme.errorContainer,
+                        shape = RoundedCornerShape(12.dp),
+                    ) {
+                        Text(
+                            stringResource(if (kind == CommunityThresholdKind.SPAM) R.string.community_spam_threshold_risk else R.string.community_normal_threshold_risk),
+                            color = MaterialTheme.colorScheme.onErrorContainer,
+                            modifier = Modifier.padding(12.dp),
+                            style = MaterialTheme.typography.bodySmall,
+                        )
+                    }
+                }
+                if (current != null || input.isNotEmpty()) {
+                    TextButton(onClick = { onSave(null) }) {
+                        Text(stringResource(R.string.community_threshold_restore_default))
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            Button(onClick = { onSave(parsed) }, enabled = valid) { Text(stringResource(R.string.action_confirm)) }
+        },
+        dismissButton = {
+            OutlinedButton(onClick = onDismiss) { Text(stringResource(R.string.action_cancel)) }
+        },
+    )
 }
 
 @Composable

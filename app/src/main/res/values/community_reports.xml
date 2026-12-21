@@ -49,6 +49,19 @@
     <string name="community_trust_normal_setting">Trust community normal votes</string>
     <string name="community_trust_normal_summary">Off by default. When enabled on official online queries, numbers reaching the community normal threshold are allowed instead of blocked; local blacklist rules still take priority.</string>
     <string name="community_trust_normal_disabled_summary">Turn on online queries and use the official service first. Local whitelist and blacklist rules still apply.</string>
+    <string name="community_spam_threshold_setting">Community spam threshold</string>
+    <string name="community_normal_threshold_setting">Community normal threshold</string>
+    <string name="community_threshold_follow_server">Follow server default</string>
+    <plurals name="community_threshold_custom">
+        <item quantity="one">Custom: %1$d vote</item>
+        <item quantity="other">Custom: %1$d votes</item>
+    </plurals>
+    <string name="community_threshold_input_hint">Leave blank to follow the server default. Enter a whole number from 1 to 10000.</string>
+    <string name="community_threshold_invalid">Enter a whole number from 1 to 10000.</string>
+    <string name="community_threshold_restore_default">Restore default</string>
+    <string name="community_threshold_disabled_summary">Enable official online queries for this setting to take effect.</string>
+    <string name="community_spam_threshold_risk">Risk: one spam report can trigger the warning or block. Misreports and malicious marking have a high impact.</string>
+    <string name="community_normal_threshold_risk">Risk: one normal vote can trigger the hint or allow the call. Spam may be missed or incorrectly allowed.</string>
     <string name="community_backup_notice">System backup and device transfer exclude call records, lists and local labels. Use manual backup here. It includes historical community display, but not reporting identity or feedback credentials.</string>
     <string name="community_reset_identity">Create a new reporting identity</string>
     <string name="community_reset_confirm">The current identity cannot be used. Creating a new one permanently loses access to view, withdraw or delete reports under the old identity. Continue?</string>

@@ -49,6 +49,7 @@ import vip.mystery0.pixel.telo.data.repository.BackupPreview
 import vip.mystery0.pixel.telo.data.repository.BackupRepository
 import vip.mystery0.pixel.telo.data.repository.BlockedCallRepository
 import vip.mystery0.pixel.telo.data.repository.CheckResult
+import vip.mystery0.pixel.telo.data.repository.CommunityResultInvalidator
 import vip.mystery0.pixel.telo.data.repository.PhoneLocationRepository
 import vip.mystery0.pixel.telo.data.repository.QueryRepository
 import vip.mystery0.pixel.telo.data.repository.QuerySourceItem
@@ -155,10 +156,27 @@ class SettingViewModel : ViewModel(), KoinComponent {
     private val callHandlingPreferences: CallHandlingPreferences by inject()
     private val localNumberLabelPreferences: LocalNumberLabelPreferences by inject()
     private val communityPreferences: vip.mystery0.pixel.telo.data.preferences.CommunityReportPreferences by inject()
+    private val communityResultInvalidator: CommunityResultInvalidator by inject()
     val blockCommunityReports: StateFlow<Boolean> get() = communityPreferences.blockEnabled
     fun updateBlockCommunityReports(enabled: Boolean) = communityPreferences.setBlockEnabled(enabled)
     val trustCommunityNormal: StateFlow<Boolean> get() = communityPreferences.trustNormalEnabled
     fun updateTrustCommunityNormal(enabled: Boolean) = communityPreferences.setTrustNormalEnabled(enabled)
+    val communitySpamThreshold: StateFlow<Int?> get() = communityPreferences.spamThreshold
+    val communityNormalThreshold: StateFlow<Int?> get() = communityPreferences.normalThreshold
+
+    fun updateCommunitySpamThreshold(threshold: Int?) {
+        val old = communityPreferences.spamThreshold.value
+        if (communityPreferences.setSpamThreshold(threshold) && old != threshold) {
+            viewModelScope.launch { communityResultInvalidator.onOfficialReportChanged() }
+        }
+    }
+
+    fun updateCommunityNormalThreshold(threshold: Int?) {
+        val old = communityPreferences.normalThreshold.value
+        if (communityPreferences.setNormalThreshold(threshold) && old != threshold) {
+            viewModelScope.launch { communityResultInvalidator.onOfficialReportChanged() }
+        }
+    }
     private val context: Context by inject()
 
     // Backup / Restore State

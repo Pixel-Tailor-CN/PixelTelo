@@ -306,10 +306,7 @@ class SpamNumberRepository : KoinComponent {
         forceNetworkQuery: Boolean,
     ): ReusedNetworkAttempt {
         return if (forceNetworkQuery) {
-            val options = QueryCommunityOptions(
-                blockSpam = communityPreferences.blockEnabled.value,
-                trustNormal = communityPreferences.trustNormalEnabled.value,
-            )
+            val options = communityPreferences.currentQueryOptions()
             ReusedNetworkAttempt(
                 attempt = executeNetworkQuery(
                     phone = phone,
@@ -625,21 +622,17 @@ class SpamNumberRepository : KoinComponent {
                 reused = false,
             )
         val official = snapshot.type == QueryBackendType.OFFICIAL
-        val blockSpam = official && communityPreferences.blockEnabled.value
-        val trustNormal = official && communityPreferences.trustNormalEnabled.value
-        val communityOptions = if (official) {
-            QueryCommunityOptions(blockSpam = blockSpam, trustNormal = trustNormal)
-        } else {
-            null
-        }
+        val communityOptions = if (official) communityPreferences.currentQueryOptions() else null
         val key = QueryReuseKey(
             phone = phone,
             backendId = snapshot.backendId,
             activationId = snapshot.activationId,
             timeoutMs = timeoutMs,
             communityEpoch = if (official) communityEpoch.current() else 0L,
-            blockSpam = blockSpam,
-            trustNormal = trustNormal,
+            blockSpam = communityOptions?.blockSpam == true,
+            trustNormal = communityOptions?.trustNormal == true,
+            spamThreshold = communityOptions?.spamThreshold,
+            normalThreshold = communityOptions?.normalThreshold,
         )
         val now = SystemClock.elapsedRealtime()
         val lookup = queryReuseMutex.withLock {
@@ -1134,6 +1127,8 @@ class SpamNumberRepository : KoinComponent {
         val communityEpoch: Long,
         val blockSpam: Boolean,
         val trustNormal: Boolean,
+        val spamThreshold: Int?,
+        val normalThreshold: Int?,
     )
 
     private data class NetworkAttempt(

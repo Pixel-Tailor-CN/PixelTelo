@@ -23,6 +23,10 @@ data class QueryCommunityOptions(
     val blockSpam: Boolean = false,
     @SerialName("trust_normal")
     val trustNormal: Boolean = false,
+    @SerialName("spam_threshold")
+    val spamThreshold: Int? = null,
+    @SerialName("normal_threshold")
+    val normalThreshold: Int? = null,
 )
 
 /** v2 号码查询请求体，保持纯 v2 契约供自建 Backend 使用。 */
