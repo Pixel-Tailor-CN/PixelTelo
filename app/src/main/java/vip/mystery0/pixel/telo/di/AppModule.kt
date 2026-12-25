@@ -39,6 +39,7 @@ import vip.mystery0.pixel.telo.data.repository.LocalNumberLabelRepository
 import vip.mystery0.pixel.telo.data.repository.PhoneLocationRepository
 import vip.mystery0.pixel.telo.data.repository.QueryRepository
 import vip.mystery0.pixel.telo.data.repository.SelfHostedConfigRepository
+import vip.mystery0.pixel.telo.data.repository.RepeatCallRepository
 import vip.mystery0.pixel.telo.data.repository.SpamNumberRepository
 import vip.mystery0.pixel.telo.data.repository.SyncRepository
 import vip.mystery0.pixel.telo.data.repository.UserListRepository
@@ -74,6 +75,7 @@ val appModule = module {
                 MIGRATION_10_11,
                 vip.mystery0.pixel.telo.data.MIGRATION_11_12,
                 vip.mystery0.pixel.telo.data.MIGRATION_12_13,
+                vip.mystery0.pixel.telo.data.MIGRATION_13_14,
             )
             .build()
     }
@@ -81,12 +83,14 @@ val appModule = module {
     single { get<AppDatabase>().blockedCallDao() }
     single { get<AppDatabase>().userListDao() }
     single { get<AppDatabase>().localNumberLabelDao() }
+    single { get<AppDatabase>().repeatCallRecordDao() }
 
     single { BlockedCallRepository() }
     single { ContactRepository(androidContext()) }
     single { UserListRepository(get()) }
     single { LocalNumberLabelRepository(get(), get()) }
     single { BackupRepository(get(), get(), get(), get()) }
+    single { RepeatCallRepository(get(), get()) }
     single { SpamNumberRepository() }
     single { SmartspacerInterceptRepository() }
     single { IncomingCallOverlay(androidContext(), get()) }

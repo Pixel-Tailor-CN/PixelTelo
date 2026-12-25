@@ -232,7 +232,18 @@
     <string name="repeat_call_strategy_silence">放行但静音</string>
     <string name="repeat_call_strategy_allow">完全放行</string>
     <string name="setting_repeat_call_window">重复来电判定时间</string>
-    <string name="setting_repeat_call_window_summary">%1$d 分钟</string>
+    <string name="repeat_window_unit_minutes">分钟</string>
+    <string name="repeat_window_unit_hours">小时</string>
+    <plurals name="repeat_window_minutes">
+        <item quantity="other">%1$d 分钟</item>
+    </plurals>
+    <plurals name="repeat_window_hours">
+        <item quantity="other">%1$d 小时</item>
+    </plurals>
+    <string name="repeat_window_mixed">%1$d 小时 %2$d 分钟</string>
+    <string name="repeat_window_decrease">缩短重复来电判定时间</string>
+    <string name="repeat_window_increase">延长重复来电判定时间</string>
+    <string name="repeat_window_long_hint">判定时间较长时，同一号码间隔较久再次来电也可能触发重复来电策略。</string>
     <string name="summary_test_intercept">输入号码模拟拦截检查</string>
     <string name="setting_backup_records">备份应用数据</string>
     <string name="setting_backup_records_summary">将所选来电记录、名单和本地标签导出为 ZIP 文件。</string>

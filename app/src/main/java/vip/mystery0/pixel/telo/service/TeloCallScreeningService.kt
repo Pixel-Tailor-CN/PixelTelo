@@ -19,19 +19,19 @@ import kotlinx.coroutines.withTimeoutOrNull
 import org.koin.core.component.KoinComponent
 import org.koin.core.component.inject
 import vip.mystery0.pixel.telo.R
-import vip.mystery0.pixel.telo.data.PhoneNumberNormalizer
 import vip.mystery0.pixel.telo.data.entity.ResultType
 import vip.mystery0.pixel.telo.data.entity.isQueryFailure
 import vip.mystery0.pixel.telo.data.model.CommunityStatus
 import vip.mystery0.pixel.telo.data.preferences.CallHandlingPreferences
 import vip.mystery0.pixel.telo.data.preferences.CallHandlingStrategy
 import vip.mystery0.pixel.telo.data.preferences.LocalNumberLabelPreferences
-import vip.mystery0.pixel.telo.data.preferences.StrangerCallPolicy
 import vip.mystery0.pixel.telo.data.query.OFFICIAL_BACKEND_ID
 import vip.mystery0.pixel.telo.data.repository.BlockedCallRepository
 import vip.mystery0.pixel.telo.data.repository.CheckResult
 import vip.mystery0.pixel.telo.data.repository.LocalNumberLabelRepository
 import vip.mystery0.pixel.telo.data.repository.PhoneLocationRepository
+import vip.mystery0.pixel.telo.data.repository.RepeatCallRepository
+import vip.mystery0.pixel.telo.data.repository.RepeatCallRepository.PendingRecord
 import vip.mystery0.pixel.telo.data.repository.SpamNumberRepository
 import vip.mystery0.pixel.telo.receiver.QueryFeedbackNotifier
 import vip.mystery0.pixel.telo.viewmodel.LocationOverlayDataSource
@@ -44,15 +44,14 @@ class TeloCallScreeningService : CallScreeningService(), KoinComponent {
         private const val SCREENING_RESPONSE_BUDGET_MS = 4_500L
         private const val SCREENING_FALLBACK_BUFFER_MS = 250L
         private const val LOCAL_LABEL_LOOKUP_TIMEOUT_MS = 100L
-        private val recentMarkedCalls = mutableMapOf<String, Long>()
-        private val recentStrangerCalls = linkedMapOf<String, Long>()
-        private var strangerCallGeneration: Long? = null
+        private const val REPEAT_LOAD_BUDGET_MS = 200L
 
         // 系统响应之后的记录和展示不依赖筛查 Service 的存活，避免解绑时取消落库。
         private val postResponseScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     }
 
     private val blockedCallRepository: BlockedCallRepository by inject()
+    private val repeatCallRepository: RepeatCallRepository by inject()
     private val spamNumberRepository: SpamNumberRepository by inject()
     private val localNumberLabelRepository: LocalNumberLabelRepository by inject()
     private val phoneLocationRepository: PhoneLocationRepository by inject()
@@ -84,11 +83,32 @@ class TeloCallScreeningService : CallScreeningService(), KoinComponent {
                 } else {
                     null
                 }
+                // 预加载与识别共用冷启动预算。超时后继续在进程作用域合并快照，不拖延响应。
+                val repeatLoad = if (pending.hasResponseDeadline && repeatCallRepository.needsLoad()) {
+                    val repository = repeatCallRepository
+                    postResponseScope.launch {
+                        try {
+                            repository.ensureLoaded(pending.callTime)
+                        } catch (e: CancellationException) {
+                            throw e
+                        } catch (_: Exception) {
+                            Log.w(TAG, "Repeat call preload failed, using in-memory records")
+                        }
+                    }
+                } else null
                 val result = spamNumberRepository.checkSpam(
                     phoneNumber = number,
                     applyStrangerPolicy = pending.hasResponseDeadline,
                     screeningDeadlineElapsedMs = fallbackDeadline,
                 )
+                if (repeatLoad != null && !repeatLoad.isCompleted) {
+                    val remaining = REPEAT_LOAD_BUDGET_MS - (SystemClock.elapsedRealtime() - startedAt)
+                    if (remaining > 0 && result.shouldBlock && !result.forceBlock &&
+                        (result.strangerPolicy != null || currentRepeatCallStrategy() != RepeatCallStrategy.UNCHANGED)
+                    ) {
+                        withTimeoutOrNull(remaining) { repeatLoad.join() }
+                    }
+                }
                 mainHandler.post { finishCall(pending, result) }
             } catch (exception: CancellationException) {
                 throw exception
@@ -136,6 +156,7 @@ class TeloCallScreeningService : CallScreeningService(), KoinComponent {
                     rejected = false,
                     historyType = ResultType.PASS,
                     remark = getString(R.string.call_remark_normal),
+                    repeatRecord = null,
                 )
             }
         }
@@ -152,6 +173,14 @@ class TeloCallScreeningService : CallScreeningService(), KoinComponent {
             // 无法确认系统接收到响应时，不把拟拒接决定写成已拒接历史。
             Log.e(TAG, "Screening response failed, skipping decision history")
             return
+        }
+        // 响应成功才推进窗口。主线程先完成登记，再处理下一通来电。
+        decision.repeatRecord?.let { record ->
+            try {
+                repeatCallRepository.commit(record)
+            } catch (_: Exception) {
+                Log.w(TAG, "Failed to register repeat call after screening response")
+            }
         }
         Log.i(TAG, "Screening processed: incoming=${pending.hasResponseDeadline}, rejected=${decision.rejected}, " +
             "silenced=${decision.response.silenceCall}, resultType=${decision.historyType}, localCost=${decision.result.localCost}ms, " +
@@ -201,13 +230,23 @@ class TeloCallScreeningService : CallScreeningService(), KoinComponent {
             else ""
         }
         val strangerPolicy = result.strangerPolicy
-        val repeatedStranger = pending.hasResponseDeadline && strangerPolicy != null &&
-            !result.forceBlock && pending.phoneNumber?.let {
-                isRepeatedStrangerCall(it, pending.callTime, strangerPolicy)
-            } == true
-        val repeated = pending.phoneNumber?.takeIf {
-            pending.hasResponseDeadline && strangerPolicy == null
-        }?.let { repeatCallStrategy(it, pending.callTime, result) }
+        val eligible = pending.hasResponseDeadline && result.shouldBlock && !result.forceBlock
+        val markedStrategy = if (eligible && strangerPolicy == null) {
+            currentRepeatCallStrategy()
+        } else RepeatCallStrategy.UNCHANGED
+        val repeatRecord = if (eligible && (strangerPolicy != null || markedStrategy != RepeatCallStrategy.UNCHANGED)) {
+            pending.phoneNumber?.let { number ->
+                PendingRecord(
+                    number = number,
+                    callTime = pending.callTime,
+                    windowMinutes = strangerPolicy?.windowMinutes ?: callHandlingPreferences.markedWindowMinutes(),
+                    strangerGeneration = strangerPolicy?.generation,
+                )
+            }
+        } else null
+        val isRepeat = repeatRecord != null && repeatCallRepository.isRepeat(repeatRecord)
+        val repeatedStranger = isRepeat && strangerPolicy != null
+        val repeated = markedStrategy.takeIf { isRepeat && strangerPolicy == null }
         // 安全与失败结果不进入常规处置；强制拦截优先，重复策略只覆盖非强制结果。
         val strategy = when {
             !result.shouldBlock -> CallHandlingStrategy.NOTIFY
@@ -256,6 +295,7 @@ class TeloCallScreeningService : CallScreeningService(), KoinComponent {
             rejected = rejected,
             historyType = historyType,
             remark = remark,
+            repeatRecord = repeatRecord,
             shouldRecord = result.shouldBlock || result.resultType.isQueryFailure() ||
                 result.communityDecision == vip.mystery0.pixel.telo.data.model.CommunityDecision.ALLOW_BY_NORMAL ||
                 prefs.getBoolean(SettingViewModel.KEY_ALWAYS_RECORD, false),
@@ -395,72 +435,15 @@ class TeloCallScreeningService : CallScreeningService(), KoinComponent {
         val historyType: ResultType,
         val remark: String,
         val shouldRecord: Boolean,
+        val repeatRecord: PendingRecord? = null,
     )
 
-    /** 与常规模式完全分开计数；配置变化后重新计算首次来电，缓存只覆盖当前窗口。 */
-    private fun isRepeatedStrangerCall(number: String, callTime: Long, policy: StrangerCallPolicy): Boolean =
-        synchronized(recentStrangerCalls) {
-            if (strangerCallGeneration != policy.generation) {
-                recentStrangerCalls.clear()
-                strangerCallGeneration = policy.generation
-            }
-            val windowMillis = policy.windowMinutes * 60_000L
-            recentStrangerCalls.entries.removeAll { callTime - it.value !in 0..windowMillis }
-            val normalized = normalizePhoneNumber(number)
-            val previous = recentStrangerCalls.remove(normalized)
-            recentStrangerCalls[normalized] = callTime
-            while (recentStrangerCalls.size > 256) {
-                recentStrangerCalls.remove(recentStrangerCalls.keys.first())
-            }
-            previous != null && callTime - previous in 0..windowMillis
-        }
-
-    private fun repeatCallStrategy(
-        phoneNumber: String,
-        callTime: Long,
-        result: CheckResult
-    ): RepeatCallStrategy? {
-        if (!result.shouldBlock || result.forceBlock) {
-            return null
-        }
-
-        val strategy = prefs.getString(SettingViewModel.KEY_REPEAT_CALL_STRATEGY, null)
+    private fun currentRepeatCallStrategy(): RepeatCallStrategy =
+        prefs.getString(SettingViewModel.KEY_REPEAT_CALL_STRATEGY, null)
             ?.let { runCatching { RepeatCallStrategy.valueOf(it) }.getOrNull() }
             ?: if (prefs.getBoolean(SettingViewModel.KEY_ALLOW_REPEAT_CALL, false)) {
                 RepeatCallStrategy.SILENCE
             } else {
                 RepeatCallStrategy.UNCHANGED
             }
-        if (strategy == RepeatCallStrategy.UNCHANGED) return null
-
-        val normalizedNumber = normalizePhoneNumber(phoneNumber)
-        val lastMarkedCallTime = synchronized(recentMarkedCalls) {
-            val previous = recentMarkedCalls[normalizedNumber] ?: 0L
-            recentMarkedCalls[normalizedNumber] = callTime
-            previous
-        }
-
-        if (lastMarkedCallTime <= 0L || callTime < lastMarkedCallTime) {
-            return null
-        }
-
-        val windowMinutes = prefs.getInt(
-            SettingViewModel.KEY_REPEAT_CALL_WINDOW_MINUTES,
-            SettingViewModel.DEFAULT_REPEAT_CALL_WINDOW_MINUTES
-        )
-        val windowMillis = windowMinutes * 60_000L
-        val isRepeatCall = callTime - lastMarkedCallTime <= windowMillis
-        if (isRepeatCall) {
-            Log.i(
-                TAG,
-                "Repeat marked call strategy applied: strategy=$strategy, " +
-                    "window=${windowMinutes}min, interval=${callTime - lastMarkedCallTime}ms"
-            )
-        }
-        return strategy.takeIf { isRepeatCall }
-    }
-
-    private fun normalizePhoneNumber(phoneNumber: String): String {
-        return PhoneNumberNormalizer.normalizeForLookup(phoneNumber)
-    }
 }

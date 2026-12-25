@@ -6,9 +6,11 @@ import androidx.room.migration.Migration
 import androidx.sqlite.db.SupportSQLiteDatabase
 import vip.mystery0.pixel.telo.data.dao.BlockedCallDao
 import vip.mystery0.pixel.telo.data.dao.LocalNumberLabelDao
+import vip.mystery0.pixel.telo.data.dao.RepeatCallRecordDao
 import vip.mystery0.pixel.telo.data.dao.UserListDao
 import vip.mystery0.pixel.telo.data.entity.BlockedCall
 import vip.mystery0.pixel.telo.data.entity.LocalNumberLabel
+import vip.mystery0.pixel.telo.data.entity.RepeatCallRecord
 import vip.mystery0.pixel.telo.data.entity.UserListEntry
 
 /** 从 v1 升级到 v2：新增 user_list 表 */
@@ -160,9 +162,30 @@ val MIGRATION_12_13 = object : Migration(12, 13) {
     }
 }
 
+/** 从 v13 升级到 v14，保留原有历史和名单，单独保存两种模式的最近来电。 */
+val MIGRATION_13_14 = object : Migration(13, 14) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL(
+            """
+            CREATE TABLE IF NOT EXISTS `repeat_call_records` (
+                `scope` TEXT NOT NULL,
+                `normalizedPhoneNumber` TEXT NOT NULL,
+                `lastCallTime` INTEGER NOT NULL,
+                `policyGeneration` INTEGER NOT NULL,
+                PRIMARY KEY(`scope`, `normalizedPhoneNumber`)
+            )
+            """.trimIndent()
+        )
+        db.execSQL(
+            "CREATE INDEX IF NOT EXISTS `index_repeat_call_records_scope_lastCallTime` " +
+                "ON `repeat_call_records` (`scope`, `lastCallTime`)"
+        )
+    }
+}
+
 @Database(
-    entities = [BlockedCall::class, UserListEntry::class, LocalNumberLabel::class],
-    version = 13,
+    entities = [BlockedCall::class, UserListEntry::class, LocalNumberLabel::class, RepeatCallRecord::class],
+    version = 14,
     exportSchema = false
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -173,4 +196,7 @@ abstract class AppDatabase : RoomDatabase() {
 
     /** 用户为具体号码设置的持久化本地标签 Dao */
     abstract fun localNumberLabelDao(): LocalNumberLabelDao
+
+    /** 常规与陌生模式的最近来电记录 Dao */
+    abstract fun repeatCallRecordDao(): RepeatCallRecordDao
 }

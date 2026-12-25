@@ -9,47 +9,62 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.FactCheck
+import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Block
 import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.Map
 import androidx.compose.material.icons.filled.NotificationsNone
+import androidx.compose.material.icons.filled.Remove
 import androidx.compose.material.icons.filled.Repeat
 import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material.icons.filled.Science
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.SegmentedButton
+import androidx.compose.material3.SegmentedButtonDefaults
+import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.rememberSliderState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.text.input.KeyboardType
+import kotlin.math.roundToInt
 import vip.mystery0.pixel.telo.R
 import vip.mystery0.pixel.telo.data.preferences.CallHandlingStrategy
 import vip.mystery0.pixel.telo.data.preferences.CommunityReportPreferences
+import vip.mystery0.pixel.telo.data.preferences.DEFAULT_REPEAT_CALL_WINDOW_MINUTES
+import vip.mystery0.pixel.telo.data.preferences.MAX_REPEAT_CALL_WINDOW_MINUTES
+import vip.mystery0.pixel.telo.data.preferences.MIN_REPEAT_CALL_WINDOW_MINUTES
 import vip.mystery0.pixel.telo.data.query.QueryBackendState
 import vip.mystery0.pixel.telo.data.query.QueryBackendType
 import vip.mystery0.pixel.telo.viewmodel.RepeatCallStrategy
@@ -269,10 +284,7 @@ fun InterceptBehaviorPreferences(
                     SettingsItemRow(
                         modifier = modifier,
                         title = stringResource(R.string.setting_repeat_call_window),
-                        summary = stringResource(
-                            R.string.setting_repeat_call_window_summary,
-                            windowMinutes,
-                        ),
+                        summary = repeatWindowLabel(windowMinutes),
                         icon = Icons.Default.Schedule,
                         onClick = { repeatWindowMode = strangerMode },
                     )
@@ -331,45 +343,14 @@ fun InterceptBehaviorPreferences(
     }
 
     repeatWindowMode?.let { forStrangers ->
-        var sliderValue by remember(forStrangers) {
-            mutableFloatStateOf(
-                (if (forStrangers) viewModel.strangerCallPolicy.windowMinutes else viewModel.repeatCallWindowMinutes).toFloat()
-            )
-        }
-        AlertDialog(
-            onDismissRequest = { repeatWindowMode = null },
-            title = { Text(stringResource(R.string.setting_repeat_call_window)) },
-            text = {
-                Column {
-                    Text(
-                        stringResource(
-                            R.string.setting_repeat_call_window_summary,
-                            sliderValue.toInt(),
-                        )
-                    )
-                    Slider(
-                        value = sliderValue,
-                        onValueChange = { sliderValue = it },
-                        valueRange = 1f..30f,
-                        steps = 28,
-                    )
-                }
-            },
-            confirmButton = {
-                Button(
-                    onClick = {
-                        if (forStrangers) viewModel.updateStrangerRepeatWindow(sliderValue.toInt())
-                        else viewModel.updateRepeatCallWindowMinutes(sliderValue.toInt())
-                        repeatWindowMode = null
-                    }
-                ) {
-                    Text(stringResource(R.string.action_confirm))
-                }
-            },
-            dismissButton = {
-                OutlinedButton(onClick = { repeatWindowMode = null }) {
-                    Text(stringResource(R.string.action_cancel))
-                }
+        RepeatWindowDialog(
+            initialMinutes = if (forStrangers) viewModel.strangerCallPolicy.windowMinutes
+                else viewModel.repeatCallWindowMinutes,
+            onDismiss = { repeatWindowMode = null },
+            onConfirm = { minutes ->
+                if (forStrangers) viewModel.updateStrangerRepeatWindow(minutes)
+                else viewModel.updateRepeatCallWindowMinutes(minutes)
+                repeatWindowMode = null
             },
         )
     }
@@ -386,6 +367,113 @@ fun InterceptBehaviorPreferences(
             },
         )
     }
+}
+
+@Composable
+private fun repeatWindowLabel(minutes: Int): String {
+    val hours = minutes / 60
+    return when {
+        hours == 0 -> pluralStringResource(R.plurals.repeat_window_minutes, minutes, minutes)
+        minutes % 60 == 0 -> pluralStringResource(R.plurals.repeat_window_hours, hours, hours)
+        else -> stringResource(R.string.repeat_window_mixed, hours, minutes % 60)
+    }
+}
+
+@Composable
+private fun RepeatWindowDialog(
+    initialMinutes: Int,
+    onDismiss: () -> Unit,
+    onConfirm: (Int) -> Unit,
+) {
+    var useHours by remember { mutableStateOf(initialMinutes >= 60) }
+    // 两个单位分别保留上次选择。非整小时的存量值在用户实际修改前原样展示和保存。
+    var keepMixed by remember { mutableStateOf(initialMinutes > 60 && initialMinutes % 60 != 0) }
+    val maxHours = MAX_REPEAT_CALL_WINDOW_MINUTES / 60
+    val minuteSlider = rememberSliderState(
+        value = (initialMinutes % 60).takeIf { it != 0 }?.toFloat() ?: DEFAULT_REPEAT_CALL_WINDOW_MINUTES.toFloat(),
+        trackRange = MIN_REPEAT_CALL_WINDOW_MINUTES.toFloat()..59f,
+        steps = 0,
+    )
+    val hourSlider = rememberSliderState(
+        value = (initialMinutes / 60).coerceIn(1, maxHours).toFloat(),
+        trackRange = 1f..maxHours.toFloat(),
+        steps = 0,
+    )
+    val slider = if (useHours) hourSlider else minuteSlider
+    val value = slider.value.roundToInt()
+    val selected = when {
+        keepMixed -> initialMinutes
+        useHours -> value * 60
+        else -> value
+    }
+    fun changeValue(newValue: Float) {
+        keepMixed = false
+        slider.value = newValue
+    }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(R.string.setting_repeat_call_window)) },
+        text = {
+            Column(
+                modifier = Modifier.verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
+                    SegmentedButton(
+                        selected = !useHours,
+                        onClick = {
+                            keepMixed = false
+                            useHours = false
+                        },
+                        shape = SegmentedButtonDefaults.itemShape(0, 2),
+                    ) { Text(stringResource(R.string.repeat_window_unit_minutes)) }
+                    SegmentedButton(
+                        selected = useHours,
+                        onClick = { useHours = true },
+                        shape = SegmentedButtonDefaults.itemShape(1, 2),
+                    ) { Text(stringResource(R.string.repeat_window_unit_hours)) }
+                }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    // 非整小时的首次微调选择相邻的整小时，例如 90 分钟可减到 1 小时或加到 2 小时。
+                    IconButton(
+                        enabled = keepMixed || value > 1,
+                        onClick = { changeValue(if (keepMixed) value.toFloat() else value - 1f) },
+                    ) {
+                        Icon(Icons.Default.Remove, stringResource(R.string.repeat_window_decrease))
+                    }
+                    Text(
+                        repeatWindowLabel(selected),
+                        modifier = Modifier.weight(1f),
+                        style = MaterialTheme.typography.titleMedium,
+                        textAlign = TextAlign.Center,
+                    )
+                    IconButton(
+                        enabled = value < (if (useHours) maxHours else 59),
+                        onClick = { changeValue(value + 1f) },
+                    ) {
+                        Icon(Icons.Default.Add, stringResource(R.string.repeat_window_increase))
+                    }
+                }
+                Slider(state = slider, onValueChange = ::changeValue)
+                // 保留实际字号和换行所需的高度，分钟模式下隐藏提示并移除朗读语义。
+                Text(
+                    stringResource(R.string.repeat_window_long_hint),
+                    modifier = if (selected >= 60) Modifier else Modifier.alpha(0f).clearAndSetSemantics {},
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        },
+        confirmButton = {
+            Button(onClick = { onConfirm(selected) }) { Text(stringResource(R.string.action_confirm)) }
+        },
+        dismissButton = {
+            OutlinedButton(onClick = onDismiss) { Text(stringResource(R.string.action_cancel)) }
+        },
+    )
 }
 
 private enum class CommunityThresholdKind { SPAM, NORMAL }

@@ -128,13 +128,11 @@ class SettingViewModel : ViewModel(), KoinComponent {
         const val KEY_LOCATION_OVERLAY_DATA_SOURCE = "location_overlay_data_source"
         const val KEY_ALLOW_REPEAT_CALL = "allow_repeat_call"
         const val KEY_REPEAT_CALL_STRATEGY = "repeat_call_strategy"
-        const val KEY_REPEAT_CALL_WINDOW_MINUTES = "repeat_call_window_minutes"
         const val KEY_FEEDBACK_NOTIFICATION = "feedback_notification"
         const val KEY_CALL_STATE_VIBRATION = "call_state_vibration"
         const val DEFAULT_NETWORK_TIMEOUT_SECONDS = 5
         const val MIN_NETWORK_TIMEOUT_SECONDS = 1
         const val MAX_NETWORK_TIMEOUT_SECONDS = 10
-        const val DEFAULT_REPEAT_CALL_WINDOW_MINUTES = 3
         const val DEFAULT_LOCATION_OVERLAY_OFFSET_DP = 200
         const val DEFAULT_LOCATION_OVERLAY_DURATION_SECONDS = 6
         const val MIN_LOCATION_OVERLAY_DURATION_SECONDS = 3
@@ -545,13 +543,12 @@ class SettingViewModel : ViewModel(), KoinComponent {
         }
     }
 
-    var repeatCallWindowMinutes by mutableIntStateOf(
-        prefs.getInt(KEY_REPEAT_CALL_WINDOW_MINUTES, DEFAULT_REPEAT_CALL_WINDOW_MINUTES)
-    )
+    var repeatCallWindowMinutes by mutableIntStateOf(callHandlingPreferences.markedWindowMinutes())
+        private set
 
     fun updateRepeatCallWindowMinutes(minutes: Int) {
-        repeatCallWindowMinutes = minutes
-        prefs.edit { putInt(KEY_REPEAT_CALL_WINDOW_MINUTES, minutes) }
+        callHandlingPreferences.setMarkedWindowMinutes(minutes)
+        repeatCallWindowMinutes = callHandlingPreferences.markedWindowMinutes()
     }
 
     // Sync State

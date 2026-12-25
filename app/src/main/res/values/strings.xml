@@ -227,7 +227,20 @@
     <string name="repeat_call_strategy_silence">Allow silently</string>
     <string name="repeat_call_strategy_allow">Allow completely</string>
     <string name="setting_repeat_call_window">Repeat call window</string>
-    <string name="setting_repeat_call_window_summary" tools:ignore="PluralsCandidate">%1$d minute(s)</string>
+    <string name="repeat_window_unit_minutes">Minutes</string>
+    <string name="repeat_window_unit_hours">Hours</string>
+    <plurals name="repeat_window_minutes">
+        <item quantity="one">%1$d minute</item>
+        <item quantity="other">%1$d minutes</item>
+    </plurals>
+    <plurals name="repeat_window_hours">
+        <item quantity="one">%1$d hour</item>
+        <item quantity="other">%1$d hours</item>
+    </plurals>
+    <string name="repeat_window_mixed">%1$dh %2$dm</string>
+    <string name="repeat_window_decrease">Decrease repeat call window</string>
+    <string name="repeat_window_increase">Increase repeat call window</string>
+    <string name="repeat_window_long_hint">With a longer window, a later call from the same number can still trigger the repeat call strategy.</string>
     <string name="summary_test_intercept">Enter a number to simulate intercept check.</string>
     <string name="setting_backup_records">Backup App Data</string>
     <string name="setting_backup_records_summary">Export selected call records, lists, and local labels as a ZIP file.</string>

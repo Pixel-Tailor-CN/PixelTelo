@@ -3,6 +3,13 @@ package vip.mystery0.pixel.telo.data.preferences
 import android.content.SharedPreferences
 import androidx.core.content.edit
 
+const val MIN_REPEAT_CALL_WINDOW_MINUTES = 1
+const val MAX_REPEAT_CALL_WINDOW_MINUTES = 24 * 60
+const val DEFAULT_REPEAT_CALL_WINDOW_MINUTES = 3
+
+private fun Int.coerceRepeatCallWindowMinutes(): Int =
+    coerceIn(MIN_REPEAT_CALL_WINDOW_MINUTES, MAX_REPEAT_CALL_WINDOW_MINUTES)
+
 /** 已识别为应拦截号码时的常规处置；强制规则和重复来电策略由决策层处理。 */
 enum class CallHandlingStrategy {
     NOTIFY,
@@ -24,6 +31,7 @@ data class StrangerCallPolicy(
 class CallHandlingPreferences(private val preferences: SharedPreferences) {
     companion object {
         const val KEY_CALL_HANDLING_STRATEGY = "call_handling_strategy"
+        private const val KEY_MARKED_WINDOW = "repeat_call_window_minutes"
         private const val KEY_STRANGER_ENABLED = "stranger_calls_enabled"
         private const val KEY_STRANGER_FIRST = "stranger_first_call_strategy"
         private const val KEY_STRANGER_REPEAT = "stranger_repeat_call_strategy"
@@ -33,13 +41,24 @@ class CallHandlingPreferences(private val preferences: SharedPreferences) {
         private const val LEGACY_KEY_NOTIFY_ONLY = "notify_only"
     }
 
+    private fun readWindow(key: String): Int =
+        preferences.getInt(key, DEFAULT_REPEAT_CALL_WINDOW_MINUTES).coerceRepeatCallWindowMinutes()
+
+    fun markedWindowMinutes(): Int = readWindow(KEY_MARKED_WINDOW)
+
+    fun setMarkedWindowMinutes(minutes: Int) {
+        preferences.edit { putInt(KEY_MARKED_WINDOW, minutes.coerceRepeatCallWindowMinutes()) }
+    }
+
+    fun strangerGeneration(): Long = preferences.getLong(KEY_STRANGER_GENERATION, 0L)
+
     fun strangerEnabled(): Boolean = preferences.getBoolean(KEY_STRANGER_ENABLED, false)
 
     fun readStrangerPolicy(): StrangerCallPolicy = StrangerCallPolicy(
         firstCall = readStrangerStrategy(KEY_STRANGER_FIRST, CallHandlingStrategy.BLOCK),
         repeatCall = readStrangerStrategy(KEY_STRANGER_REPEAT, CallHandlingStrategy.NOTIFY),
-        windowMinutes = preferences.getInt(KEY_STRANGER_WINDOW, 3).coerceIn(1, 30),
-        generation = preferences.getLong(KEY_STRANGER_GENERATION, 0),
+        windowMinutes = readWindow(KEY_STRANGER_WINDOW),
+        generation = strangerGeneration(),
         allowLocationWhitelist = preferences.getBoolean(KEY_STRANGER_ALLOW_LOCATION_WHITELIST, false),
     )
 
@@ -47,6 +66,7 @@ class CallHandlingPreferences(private val preferences: SharedPreferences) {
         CallHandlingStrategy.entries.firstOrNull { it.name == preferences.getString(key, null) } ?: default
 
     fun setStrangerEnabled(enabled: Boolean) {
+        if (enabled == strangerEnabled()) return
         preferences.edit {
             putBoolean(KEY_STRANGER_ENABLED, enabled)
             putLong(KEY_STRANGER_GENERATION, preferences.getLong(KEY_STRANGER_GENERATION, 0) + 1)
@@ -54,12 +74,15 @@ class CallHandlingPreferences(private val preferences: SharedPreferences) {
     }
 
     fun setStrangerPolicy(policy: StrangerCallPolicy) {
+        val current = readStrangerPolicy()
+        val minutes = policy.windowMinutes.coerceRepeatCallWindowMinutes()
+        if (policy.copy(windowMinutes = minutes, generation = current.generation) == current) return
         preferences.edit {
             putString(KEY_STRANGER_FIRST, policy.firstCall.name)
             putString(KEY_STRANGER_REPEAT, policy.repeatCall.name)
-            putInt(KEY_STRANGER_WINDOW, policy.windowMinutes.coerceIn(1, 30))
+            putInt(KEY_STRANGER_WINDOW, minutes)
             putBoolean(KEY_STRANGER_ALLOW_LOCATION_WHITELIST, policy.allowLocationWhitelist)
-            putLong(KEY_STRANGER_GENERATION, preferences.getLong(KEY_STRANGER_GENERATION, 0) + 1)
+            putLong(KEY_STRANGER_GENERATION, current.generation + 1)
         }
     }
 
