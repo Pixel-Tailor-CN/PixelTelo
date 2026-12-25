@@ -45,6 +45,13 @@ Pixel Telo 遵循 **MVVM (Model-View-ViewModel)** 架构模式，严格遵守 **
 `officialFeedback` 是官方查询 Retrofit 创建的独立 API 契约。自建 Client 关闭自动 Redirect，Bearer
 Token 只发送到与已验证配置完全相同的 scheme、host 和有效端口。
 
+### 手动诊断与进程隔离
+
+* 来电、Directory、通话广播和离线更新只投递结构化事件到有界单线程队列。队列满时丢弃事件。日志轮转和脱敏在后台完成，不改变筛查预算、门禁顺序或联网路由。
+* 主进程用已启动 Activity 计数判断前台。异常时同步保存类型、定位帧和脱敏堆栈，后台交回系统。前台报告页运行在非导出的 :crash 进程，跳过 Koin、震动偏好归一化和离线更新调度。两进程以独立文件锁和原子替换维护待报告记录及历史，只清除与操作匹配的崩溃。
+* DiagnosticReportViewModel 调用 DiagnosticRepository。用户提交时才构建 ZIP。数据库用只读连接查询固定元数据和计数，Backend 仅投影已初始化的状态，原始异常消息和非受控 logcat 正文不进入报告。
+* 主进程使用独立的 officialDiagnostic 限定符，崩溃进程直接调用相同工厂。固定向官方 POST /api/v1/diagnostic-logs，60 秒总超时，禁用重定向、重连和隐式重发。独立上传不读取自建配置，也不会开启实时号码查询。临时包在请求结束时删除。
+
 ### Backend Snapshot 与查询链路
 
 * `QueryBackendProvider` 是活动 Backend 的单一事实来源。每次激活都会发布新的不可变

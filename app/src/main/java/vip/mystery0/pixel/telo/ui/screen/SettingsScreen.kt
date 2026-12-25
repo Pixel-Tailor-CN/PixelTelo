@@ -113,6 +113,7 @@ fun SettingsScreen(
     onNavigateToLocalNumberLabels: () -> Unit,
     onNavigateToMyReports: () -> Unit,
     onNavigateToDeveloperSupport: () -> Unit,
+    onNavigateToDiagnostics: () -> Unit,
     onNavigateToInterceptGuide: () -> Unit = {},
 ) {
     val active = LocalNavigationActive.current
@@ -1245,7 +1246,7 @@ fun SettingsScreen(
                                 .fillMaxWidth()
                                 .padding(horizontal = 16.dp),
                         ) {
-                            AboutPreferences(viewModel, onNavigateToDeveloperSupport, engagementPromptViewModel)
+                            AboutPreferences(viewModel, onNavigateToDeveloperSupport, engagementPromptViewModel, onNavigateToDiagnostics)
                         }
                         if (viewModel.debugUnlocked) {
                             SettingsSection(title = stringResource(R.string.category_debug_mode)) {

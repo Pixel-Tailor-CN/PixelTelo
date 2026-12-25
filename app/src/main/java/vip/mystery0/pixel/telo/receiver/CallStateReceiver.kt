@@ -1,12 +1,12 @@
 package vip.mystery0.pixel.telo.receiver
 
+import vip.mystery0.pixel.telo.data.diagnostics.DiagnosticLogStore as Diagnostics
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.content.SharedPreferences
 import android.telephony.TelephonyManager
 import android.telephony.SubscriptionManager
-import android.util.Log
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -24,10 +24,6 @@ import vip.mystery0.pixel.telo.service.CallPostProcessingCoordinator
  * 需要 READ_PHONE_STATE 权限；未授权时收不到广播，功能自动失效，不影响拦截链路。
  */
 class CallStateReceiver : BroadcastReceiver(), KoinComponent {
-    companion object {
-        private const val TAG = "CallStateReceiver"
-    }
-
     private val prefs: SharedPreferences by inject()
     private val blockedCallRepository: BlockedCallRepository by inject()
     private val incomingCallOverlay: IncomingCallOverlay by inject()
@@ -43,13 +39,19 @@ class CallStateReceiver : BroadcastReceiver(), KoinComponent {
         runCatching {
             callStateVibrationController.onPhoneStateChanged(state, subscriptionId)
         }.onFailure {
-            Log.w(TAG, "Failed to handle call state vibration", it)
+            Diagnostics.recordError("PHONE_STATE vibration", it)
         }
-        if (state != TelephonyManager.EXTRA_STATE_IDLE) return
+        val safeState = when (state) {
+            TelephonyManager.EXTRA_STATE_IDLE, TelephonyManager.EXTRA_STATE_OFFHOOK,
+            TelephonyManager.EXTRA_STATE_RINGING -> state
+            else -> "UNKNOWN"
+        }
+        val event = "PHONE_STATE state=$safeState hasSubId=${SubscriptionManager.isValidSubscriptionId(subscriptionId)}"
+        if (state != TelephonyManager.EXTRA_STATE_IDLE) return Diagnostics.recordInfo("$event clearedOverlay=false")
 
         // 先封闭通话代次，确保稍后才落库的任务立即兑现且不能再添加 Overlay。
         val recordIds = CallPostProcessingCoordinator.endCalls(context, prefs)
-        incomingCallOverlay.hideEndedCall()
+        incomingCallOverlay.hideEndedCall { cleared -> Diagnostics.recordInfo("$event clearedOverlay=$cleared") }
         if (recordIds.isEmpty()) return
 
         val pendingResult = goAsync()
@@ -61,7 +63,7 @@ class CallStateReceiver : BroadcastReceiver(), KoinComponent {
                     }
                 }
             } catch (e: Exception) {
-                Log.w(TAG, "Failed to show feedback prompt", e)
+                Diagnostics.recordError("PHONE_STATE feedback", e)
             } finally {
                 pendingResult.finish()
             }

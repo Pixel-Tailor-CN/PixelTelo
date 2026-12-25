@@ -1,6 +1,12 @@
 package vip.mystery0.pixel.telo.di
 
 import android.content.Context
+import vip.mystery0.pixel.telo.data.diagnostics.AppCrashHandler
+import vip.mystery0.pixel.telo.data.diagnostics.DiagnosticRepository
+import vip.mystery0.pixel.telo.data.remote.OfficialDiagnosticApi
+import vip.mystery0.pixel.telo.data.query.QueryBackendState
+import vip.mystery0.pixel.telo.data.query.SelfHostedBlockReason
+import vip.mystery0.pixel.telo.data.query.QueryBackendType
 import androidx.room.Room
 import kotlinx.serialization.json.Json
 import okhttp3.MediaType.Companion.toMediaType
@@ -51,7 +57,8 @@ private const val OFFICIAL_SYNC = "officialSync"
 private const val OFFICIAL_QUERY = "officialQuery"
 private const val OFFICIAL_FEEDBACK = "officialFeedback"
 private const val OFFICIAL_COMMUNITY = "officialCommunity"
-private const val OFFICIAL_BASE_URL = "https://pixeltelo.api.mystery0.vip/"
+private const val OFFICIAL_DIAGNOSTIC = "officialDiagnostic"
+internal const val OFFICIAL_BASE_URL = "https://pixeltelo.api.mystery0.vip/"
 
 val appModule = module {
     single { DeveloperSupportRepository(androidContext()) }
@@ -99,6 +106,15 @@ val appModule = module {
     single {
         Json { ignoreUnknownKeys = true }
     }
+
+    single<OkHttpClient>(named(OFFICIAL_DIAGNOSTIC)) { OfficialDiagnosticApi.client() }
+    single<Retrofit>(named(OFFICIAL_DIAGNOSTIC)) {
+        OfficialDiagnosticApi.retrofit(get(named(OFFICIAL_DIAGNOSTIC)))
+    }
+    single<OfficialDiagnosticApi>(named(OFFICIAL_DIAGNOSTIC)) {
+        get<Retrofit>(named(OFFICIAL_DIAGNOSTIC)).create(OfficialDiagnosticApi::class.java)
+    }
+    single { DiagnosticRepository(androidContext(), get(named(OFFICIAL_DIAGNOSTIC))) }
 
     single<OkHttpClient>(named(OFFICIAL_SYNC)) {
         OkHttpClient.Builder()
@@ -183,7 +199,28 @@ val appModule = module {
             officialQueryV3Api = get(named(OFFICIAL_QUERY)),
             configRepository = get(),
             clientFactory = get(),
-        )
+        ).also { provider ->
+            // 只读已初始化的状态，不为诊断触发 Backend 恢复或凭据读取。
+            AppCrashHandler.backendStatus = {
+                when (val state = provider.state.value) {
+                    is QueryBackendState.Ready -> if (state.type == QueryBackendType.OFFICIAL) "official"
+                        else "self_hosted(ready)"
+                    is QueryBackendState.Blocked -> {
+                        val reason = when (state.reason) {
+                            SelfHostedBlockReason.Configuration -> "configuration"
+                            SelfHostedBlockReason.Credentials -> "credentials"
+                            SelfHostedBlockReason.Tls -> "tls"
+                            SelfHostedBlockReason.SpkiPin -> "spki_pin"
+                            SelfHostedBlockReason.ServerVersion -> "server_version"
+                            SelfHostedBlockReason.ApiVersion -> "api_version"
+                            SelfHostedBlockReason.InstanceChanged -> "instance_changed"
+                            SelfHostedBlockReason.IdentityHeaders -> "identity_headers"
+                        }
+                        "self_hosted(blocked:$reason)"
+                    }
+                }
+            }
+        }
     }
 
     single {

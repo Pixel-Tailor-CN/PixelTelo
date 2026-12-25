@@ -8,6 +8,7 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.BugReport
+import androidx.compose.material.icons.filled.UploadFile
 import androidx.compose.material.icons.filled.Forum
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Favorite
@@ -35,6 +36,7 @@ fun AboutPreferences(
     viewModel: SettingViewModel,
     onNavigateToDeveloperSupport: () -> Unit,
     engagementPromptViewModel: EngagementPromptViewModel,
+    onNavigateToDiagnostics: () -> Unit,
 ) {
     val context = LocalContext.current
     val externalLinkUnavailableMessage = stringResource(R.string.error_external_link_unavailable)
@@ -89,6 +91,15 @@ fun AboutPreferences(
                     onClick = {
                         openExternalLink(context, FEEDBACK_URL, externalLinkUnavailableMessage)
                     },
+                )
+            },
+            SettingsRowItem("diagnostics") { modifier ->
+                SettingsItemRow(
+                    modifier = modifier,
+                    title = stringResource(R.string.diag_title),
+                    summary = stringResource(R.string.diag_entry),
+                    icon = Icons.Default.UploadFile,
+                    onClick = onNavigateToDiagnostics,
                 )
             },
             SettingsRowItem("pixel-tailor-link") { modifier ->

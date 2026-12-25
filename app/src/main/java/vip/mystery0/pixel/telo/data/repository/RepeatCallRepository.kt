@@ -108,18 +108,19 @@ class RepeatCallRepository(
     }
 
     /** 仅在系统响应成功后同步提交。旧策略快照不得推进或清除新代次的记录。 */
-    fun commit(pending: PendingRecord) {
-        if (pending.normalizedNumber.isBlank()) return
+    fun commit(pending: PendingRecord): Boolean {
+        if (pending.normalizedNumber.isBlank()) return false
         synchronized(lock) {
             val generation = pending.strangerGeneration
             if (generation == null) {
                 marked.record(pending)
             } else {
-                if (generation != preferences.strangerGeneration()) return
+                if (generation != preferences.strangerGeneration()) return false
                 stranger.switchGeneration(generation)
                 stranger.record(pending)
             }
         }
+        return true
     }
 
     private inner class RecentCalls(private val scope: String) {

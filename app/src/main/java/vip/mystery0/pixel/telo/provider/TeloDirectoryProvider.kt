@@ -1,5 +1,6 @@
 package vip.mystery0.pixel.telo.provider
 
+import vip.mystery0.pixel.telo.data.diagnostics.DiagnosticLogStore as Diagnostics
 import android.content.ContentProvider
 import android.content.ContentValues
 import android.content.UriMatcher
@@ -91,14 +92,20 @@ class TeloDirectoryProvider : ContentProvider(), KoinComponent {
     ): Cursor? {
         val match = MATCHER.match(uri)
         Log.d(TAG, "Query received: match=$match")
-        return when (match) {
-            MATCH_DIRECTORIES -> handleDirectoriesQuery(projection)
-            MATCH_PHONE_LOOKUP -> handlePhoneLookup(uri, projection)
-            MATCH_CONTACT_LOOKUP -> handleContactLookup(uri, projection)
-            else -> {
-                Log.w(TAG, "Unsupported query: match=$match")
-                null
+        Diagnostics.recordInfo("directory match=$match")
+        return try {
+            when (match) {
+                MATCH_DIRECTORIES -> handleDirectoriesQuery(projection)
+                MATCH_PHONE_LOOKUP -> handlePhoneLookup(uri, projection)
+                MATCH_CONTACT_LOOKUP -> handleContactLookup(uri, projection)
+                else -> {
+                    Log.w(TAG, "Unsupported query: match=$match")
+                    null
+                }
             }
+        } catch (e: Exception) {
+            Diagnostics.recordError("directory match=$match", e)
+            throw e
         }
     }
 
@@ -154,17 +161,26 @@ class TeloDirectoryProvider : ContentProvider(), KoinComponent {
                 val checked = spamNumberRepository.checkSpam(filter, applyStrangerPolicy = false)
                 val localLabel = awaitLocalLabelOrNull(localLabelDeferred)
                 val result = spamNumberRepository.currentCommunityResult(checked)
+                val communityNormal = result.communityDecision == vip.mystery0.pixel.telo.data.model.CommunityDecision.ALLOW_BY_NORMAL ||
+                    result.communityNormalStatus == vip.mystery0.pixel.telo.data.model.CommunityStatus.ACTIVE
+                val communitySpam = result.communityStatus == vip.mystery0.pixel.telo.data.model.CommunityStatus.ACTIVE
                 val communityLabel = when {
-                    result.communityDecision == vip.mystery0.pixel.telo.data.model.CommunityDecision.ALLOW_BY_NORMAL ||
-                        result.communityNormalStatus == vip.mystery0.pixel.telo.data.model.CommunityStatus.ACTIVE ->
-                        context?.getString(R.string.community_normal_label)
-                    result.communityStatus == vip.mystery0.pixel.telo.data.model.CommunityStatus.ACTIVE ->
-                        context?.getString(R.string.community_label)
+                    communityNormal -> context?.getString(R.string.community_normal_label)
+                    communitySpam -> context?.getString(R.string.community_label)
                     else -> null
                 }
                 val sourceLabel = result.label.takeIf {
                     (result.shouldBlock || result.isIdentityProfile || communityLabel != null) && it.isNotBlank()
                 }
+                val hit = when {
+                    communityNormal -> "community_normal"
+                    communitySpam -> "community_spam"
+                    result.shouldBlock -> "spam"
+                    result.isIdentityProfile -> "identity"
+                    localLabel != null -> "local_label"
+                    else -> "empty"
+                }
+                Diagnostics.recordInfo("directory hit=$hit")
                 val presentedName = NumberLabelPresentation(
                     localLabel = localLabel,
                     sourceLabel = sourceLabel,
@@ -234,7 +250,8 @@ class TeloDirectoryProvider : ContentProvider(), KoinComponent {
             localNumberLabelRepository.find(phoneNumber)?.label
         } catch (exception: CancellationException) {
             throw exception
-        } catch (_: Exception) {
+        } catch (e: Exception) {
+            Diagnostics.recordError("directory local label", e)
             Log.w(TAG, "Local label lookup failed")
             null
         }

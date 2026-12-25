@@ -1,5 +1,6 @@
 package vip.mystery0.pixel.telo.data.repository
 
+import vip.mystery0.pixel.telo.data.diagnostics.DiagnosticLogStore as Diagnostics
 import android.content.Context
 import android.content.SharedPreferences
 import android.os.SystemClock
@@ -148,7 +149,10 @@ class SpamNumberRepository : KoinComponent {
             }
         } finally {
             val cost = SystemClock.elapsedRealtime() - startedAt
-            if (cost > 100L) Log.w(TAG, "Local gate lookup too slow: ${cost}ms")
+            if (cost > 100L) {
+                Diagnostics.recordWarn("slow local gate costMs=$cost")
+                Log.w(TAG, "Local gate lookup too slow: ${cost}ms")
+            }
         }
         var localCost = SystemClock.elapsedRealtime() - startedAt
         if (gateAttempt == null) {
@@ -179,9 +183,11 @@ class SpamNumberRepository : KoinComponent {
                     )
             }
             localCost += SystemClock.elapsedRealtime() - offlineStartedAt
+            if (localCost > 100L) Diagnostics.recordWarn("slow offline costMs=$localCost")
             if (offlineAttempt == null) {
                 return CheckResult(false, "", ResultType.LOCAL_TIMEOUT, localCost, 0)
             }
+            Diagnostics.recordInfo("checkSpam gate=offline")
             Log.i(TAG, "Offline query only completed")
             return offlineAttempt.value?.copy(localCost = localCost)
                 ?: CheckResult(false, "", ResultType.PASS_BUT_NOTIFY, localCost, 0)
@@ -203,10 +209,14 @@ class SpamNumberRepository : KoinComponent {
                     )
             }
             localCost += SystemClock.elapsedRealtime() - precheckStartedAt
+            if (localCost > 100L) Diagnostics.recordWarn("slow precheck costMs=$localCost")
             if (precheckAttempt == null) {
                 return CheckResult(false, "", ResultType.LOCAL_TIMEOUT, localCost, 0)
             }
-            precheckAttempt.value?.let { return it.copy(localCost = localCost) }
+            precheckAttempt.value?.let {
+                Diagnostics.recordInfo("checkSpam gate=offline")
+                return it.copy(localCost = localCost)
+            }
         }
 
         return withContext(Dispatchers.IO) {
@@ -230,6 +240,7 @@ class SpamNumberRepository : KoinComponent {
                     fetchOnlineAttempt(phone, forceNetworkQuery)
                 }
                 networkCost = reusedAttempt.attempt.costMs
+                Diagnostics.recordInfo("checkSpam gate=online reused=${reusedAttempt.reused} costMs=$networkCost")
                 reusedAttempt.attempt.result.getOrThrow().also {
                     Log.i(
                         TAG,
@@ -292,6 +303,7 @@ class SpamNumberRepository : KoinComponent {
             } finally {
                 val cost = SystemClock.elapsedRealtime() - postStartedAt
                 if (localCost + cost > 100L) {
+                    Diagnostics.recordWarn("slow local lookup costMs=${localCost + cost}")
                     Log.w(TAG, "Local lookup too slow: ${localCost + cost}ms")
                 }
             }
@@ -329,6 +341,9 @@ class SpamNumberRepository : KoinComponent {
         networkCost: Long,
     ): CheckResult {
         val fallbackStartedAt = SystemClock.elapsedRealtime()
+        val apiError = exception as? QueryApiException
+        Diagnostics.recordWarn("checkSpam gate=online category=${networkFailureCategory(classifyNetworkFailure(exception))} " +
+            "http=${apiError?.code} code=${apiError?.errorCode} request_id=${apiError?.requestId}")
         val remainingLocalBudget = (LOCAL_LOOKUP_TIMEOUT_MS - localCost).coerceIn(50L, 500L)
         val localLocation = try {
             if (locationDeferred != null) {
@@ -362,6 +377,7 @@ class SpamNumberRepository : KoinComponent {
             }
             val totalLocalCost = localCost + (SystemClock.elapsedRealtime() - fallbackStartedAt)
             evalCompleted?.value?.let { fallbackResult ->
+                Diagnostics.recordInfo("checkSpam gate=fallback")
                 Log.i(TAG, "Network query failed, local offline fallback applied: networkCost=${networkCost}ms")
                 return fallbackResult.copy(
                     localCost = totalLocalCost,
@@ -385,12 +401,14 @@ class SpamNumberRepository : KoinComponent {
     ): CheckResult? {
         val contactPresence = contactRepository.contactPresence(phoneNumber)
         if (contactPresence == ContactPresence.CONTACT) {
+            Diagnostics.recordInfo("checkSpam gate=contact")
             Log.i(TAG, "Contact found, allowing call")
             return CheckResult(false, "", ResultType.PASS, 0, 0)
         }
         currentCoroutineContext().ensureActive()
         val whiteMatch = userListRepository.findWhiteListMatch(phoneNumber)
         if (whiteMatch != null) {
+            Diagnostics.recordInfo("checkSpam gate=whitelist")
             Log.i(TAG, "White list hit")
             return CheckResult(false, whiteMatch.remark.orEmpty(), ResultType.WHITE_LIST, 0, 0)
         }
@@ -399,6 +417,7 @@ class SpamNumberRepository : KoinComponent {
         val contactUnknown = strangerPolicy != null && contactPresence == ContactPresence.UNKNOWN
         val blackMatch = userListRepository.findBlackListMatch(phoneNumber)
         if (blackMatch != null && (!contactUnknown || blackMatch.forceBlock)) {
+            Diagnostics.recordInfo("checkSpam gate=blacklist")
             Log.i(TAG, "Black list hit")
             return CheckResult(
                 shouldBlock = true,
@@ -412,10 +431,12 @@ class SpamNumberRepository : KoinComponent {
         }
         currentCoroutineContext().ensureActive()
         if (PhoneNumberRuleMatcher.isExplicitInternational(phoneNumber)) {
+            Diagnostics.recordInfo("checkSpam gate=international")
             Log.i(TAG, "Explicit international number skipped")
             return CheckResult(false, "", ResultType.PASS_BUT_NOTIFY, 0, 0)
         }
         if (strangerPolicy != null) {
+            Diagnostics.recordInfo("checkSpam gate=stranger contactUnknown=$contactUnknown")
             if (contactUnknown) {
                 Log.w(TAG, "Contact presence unknown, allowing stranger-mode call")
                 return CheckResult(false, context.getString(R.string.call_contact_unknown), ResultType.PASS, 0, 0)

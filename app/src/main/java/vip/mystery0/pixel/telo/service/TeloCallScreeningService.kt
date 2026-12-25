@@ -1,5 +1,6 @@
 package vip.mystery0.pixel.telo.service
 
+import vip.mystery0.pixel.telo.data.diagnostics.DiagnosticLogStore as Diagnostics
 import android.content.SharedPreferences
 import android.os.Handler
 import android.os.Looper
@@ -77,6 +78,11 @@ class TeloCallScreeningService : CallScreeningService(), KoinComponent {
         val scope = if (pending.hasResponseDeadline) queryScope else postResponseScope
         pending.queryJob = scope.launch {
             try {
+                val needsRepeatLoad = pending.phoneNumber != null && pending.hasResponseDeadline &&
+                    repeatCallRepository.needsLoad()
+                Diagnostics.recordInfo("onScreenCall incoming=${pending.hasResponseDeadline} " +
+                    "direction=${callDetails.callDirection} handlePresent=${pending.phoneNumber != null} " +
+                    "needsRepeatLoad=$needsRepeatLoad")
                 val number = pending.phoneNumber ?: return@launch
                 val fallbackDeadline = if (pending.hasResponseDeadline) {
                     pending.deadlineAtElapsedMs - SCREENING_FALLBACK_BUFFER_MS
@@ -84,7 +90,7 @@ class TeloCallScreeningService : CallScreeningService(), KoinComponent {
                     null
                 }
                 // 预加载与识别共用冷启动预算。超时后继续在进程作用域合并快照，不拖延响应。
-                val repeatLoad = if (pending.hasResponseDeadline && repeatCallRepository.needsLoad()) {
+                val repeatLoad = if (needsRepeatLoad) {
                     val repository = repeatCallRepository
                     postResponseScope.launch {
                         try {
@@ -111,8 +117,10 @@ class TeloCallScreeningService : CallScreeningService(), KoinComponent {
                 }
                 mainHandler.post { finishCall(pending, result) }
             } catch (exception: CancellationException) {
+                Diagnostics.recordWarn("checkSpam cancelled error=${exception.javaClass.name}")
                 throw exception
-            } catch (_: Exception) {
+            } catch (e: Exception) {
+                Diagnostics.recordError("checkSpam", e)
                 Log.e(TAG, "Screening lookup failed, allowing call")
                 mainHandler.post { finishCall(pending, null) }
             }
@@ -143,13 +151,16 @@ class TeloCallScreeningService : CallScreeningService(), KoinComponent {
                 checked != null -> buildDecision(pending, spamNumberRepository.currentCommunityResult(checked))
                 else -> failOpenDecision()
             }
-        } catch (_: Exception) {
+        } catch (e: Exception) {
+            Diagnostics.recordError("finishCall decision", e)
             Log.e(TAG, "Screening decision failed, allowing call")
             failOpenDecision()
         }
+        var communityRevoked = !expired && checked?.communityBlockCandidate == true && !decision.result.communityBlockCandidate
         if (decision.rejected && decision.result.communityBlockCandidate) {
             val current = spamNumberRepository.currentCommunityResult(decision.result)
             if (!current.shouldBlock) {
+                communityRevoked = true
                 decision = decision.copy(
                     result = current,
                     response = failOpenDecision().response,
@@ -169,19 +180,27 @@ class TeloCallScreeningService : CallScreeningService(), KoinComponent {
         try {
             // 去电由框架在 onScreenCall 返回时自动应答；其后只保留识别与后处理。
             if (pending.hasResponseDeadline) respondToCall(pending.details, decision.response)
-        } catch (_: Exception) {
+        } catch (e: Exception) {
+            Diagnostics.recordError("respondToCall", e)
             // 无法确认系统接收到响应时，不把拟拒接决定写成已拒接历史。
             Log.e(TAG, "Screening response failed, skipping decision history")
             return
         }
         // 响应成功才推进窗口。主线程先完成登记，再处理下一通来电。
+        var repeatCommitted = false
         decision.repeatRecord?.let { record ->
             try {
-                repeatCallRepository.commit(record)
-            } catch (_: Exception) {
+                repeatCommitted = repeatCallRepository.commit(record)
+            } catch (e: Exception) {
+                Diagnostics.recordError("repeat commit", e)
                 Log.w(TAG, "Failed to register repeat call after screening response")
             }
         }
+        Diagnostics.recordInfo("finishCall incoming=${pending.hasResponseDeadline} " +
+            "expired=${decision.historyType == ResultType.SCREENING_TIMEOUT} communityRevoked=$communityRevoked " +
+            "rejected=${decision.rejected} silenced=${decision.response.silenceCall} historyType=${decision.historyType} " +
+            "shouldRecord=${decision.shouldRecord} localCostMs=${decision.result.localCost} " +
+            "networkCostMs=${decision.result.networkCost} repeatCommitted=$repeatCommitted")
         Log.i(TAG, "Screening processed: incoming=${pending.hasResponseDeadline}, rejected=${decision.rejected}, " +
             "silenced=${decision.response.silenceCall}, resultType=${decision.historyType}, localCost=${decision.result.localCost}ms, " +
             "networkCost=${decision.result.networkCost}ms")
@@ -189,14 +208,17 @@ class TeloCallScreeningService : CallScreeningService(), KoinComponent {
         postResponseScope.launch {
             try {
                 persistDecision(number, decision, pending)
-            } catch (_: Exception) {
+                if (decision.shouldRecord) Diagnostics.recordInfo("persistDecision success")
+            } catch (e: Exception) {
+                Diagnostics.recordError("persistDecision", e)
                 Log.w(TAG, "Screening decision history update failed")
             }
             try {
                 showLocationOverlayIfNeeded(number, decision, pending.session)
             } catch (exception: CancellationException) {
                 throw exception
-            } catch (_: Exception) {
+            } catch (e: Exception) {
+                Diagnostics.recordError("overlay failed", e)
                 Log.w(TAG, "Screening overlay update failed")
             }
         }
@@ -358,11 +380,15 @@ class TeloCallScreeningService : CallScreeningService(), KoinComponent {
             LocationOverlayDataSource.ONLINE_FIRST -> onlineQueryAllowed || localLocationReady
             LocationOverlayDataSource.ONLINE_ONLY -> onlineQueryAllowed
         }
-        if (!CallPostProcessingCoordinator.mayShowOverlay(session) || decision.rejected ||
-            !prefs.getBoolean(SettingViewModel.KEY_SHOW_LOCATION_OVERLAY, false) ||
-            !sourceAvailable ||
-            !Settings.canDrawOverlays(applicationContext)
-        ) return
+        val skip = when {
+            !CallPostProcessingCoordinator.mayShowOverlay(session) -> "sessionEnded"
+            decision.rejected -> "rejected"
+            !prefs.getBoolean(SettingViewModel.KEY_SHOW_LOCATION_OVERLAY, false) -> "settingDisabled"
+            !sourceAvailable -> "sourceUnavailable(dataSource=$dataSource,localReady=$localLocationReady,onlineAllowed=$onlineQueryAllowed)"
+            !Settings.canDrawOverlays(applicationContext) -> "noOverlayPermission"
+            else -> null
+        }
+        if (skip != null) return Diagnostics.recordInfo("overlay skip=$skip")
         val label = if (localNumberLabelPreferences.enabled.value) {
             withTimeoutOrNull(LOCAL_LABEL_LOOKUP_TIMEOUT_MS) {
                 localNumberLabelRepository.find(number)?.label

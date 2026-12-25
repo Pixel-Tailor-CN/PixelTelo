@@ -1,5 +1,6 @@
 package vip.mystery0.pixel.telo.service
 
+import vip.mystery0.pixel.telo.data.diagnostics.DiagnosticLogStore as Diagnostics
 import android.content.Context
 import android.content.SharedPreferences
 import android.graphics.PixelFormat
@@ -92,9 +93,11 @@ class IncomingCallOverlay(
         localLabel: String?,
         session: CallPostProcessingCoordinator.Session,
     ) {
-        if (!CallPostProcessingCoordinator.mayShowOverlay(session) ||
-            !Settings.canDrawOverlays(appContext) || !result.locationLookupAttempted
-        ) return
+        when {
+            !CallPostProcessingCoordinator.mayShowOverlay(session) -> return Diagnostics.recordInfo("overlay skip=sessionEnded")
+            !Settings.canDrawOverlays(appContext) -> return Diagnostics.recordInfo("overlay skip=noOverlayPermission")
+            !result.locationLookupAttempted -> return Diagnostics.recordInfo("overlay skip=notAttempted")
+        }
 
         val locationText = IncomingCallOverlayFormatter.formatLocation(
             appContext,
@@ -164,12 +167,12 @@ class IncomingCallOverlay(
     }
 
     /** 迟到的结束回调不移除后来已经显示的新通话；预览沿用原有结束清理行为。 */
-    fun hideEndedCall() {
+    fun hideEndedCall(onCleared: (Boolean) -> Unit = {}) {
         mainHandler.post {
             val session = currentCallSession
             if (session == null || !CallPostProcessingCoordinator.mayShowOverlay(session)) {
-                removeCurrentView()
-            }
+                onCleared(removeCurrentView())
+            } else onCleared(false)
         }
     }
 
@@ -183,7 +186,10 @@ class IncomingCallOverlay(
     ) {
         mainHandler.post {
             // 请求可能在主线程队列中等待过，旧通话不能先移除新通话的视图。
-            if (callSession != null && !CallPostProcessingCoordinator.mayShowOverlay(callSession)) return@post
+            if (callSession != null && !CallPostProcessingCoordinator.mayShowOverlay(callSession)) {
+                Diagnostics.recordInfo("overlay skip=sessionEnded")
+                return@post
+            }
             removeCurrentView()
             val params = createLayoutParams(offsetDp, draggable)
             val style = readStyle()
@@ -203,7 +209,7 @@ class IncomingCallOverlay(
                         windowManager.updateViewLayout(targetView, targetParams)
                         onOffsetChanged(pxToDp(nextY))
                     }.onFailure {
-                        Log.w(TAG, "Failed to update incoming call overlay", it)
+                        Diagnostics.recordError("overlay update", it)
                     }
                 }
             )
@@ -217,11 +223,13 @@ class IncomingCallOverlay(
                 view.setViewTreeSavedStateRegistryOwner(lifecycleOwner)
                 // 最终 addView 前再次检查；IDLE 或新代次已使旧请求失效时不添加窗口。
                 if (callSession != null && !CallPostProcessingCoordinator.mayShowOverlay(callSession)) {
+                    Diagnostics.recordInfo("overlay skip=sessionEnded")
                     lifecycleOwner.moveToDestroyed()
                     (view as? ComposeView)?.disposeComposition()
                     return@runCatching
                 }
                 windowManager.addView(view, params)
+                if (callSession != null) Diagnostics.recordInfo("overlay shown")
                 currentCallSession = callSession
                 currentView = view
                 currentParams = params
@@ -230,7 +238,8 @@ class IncomingCallOverlay(
                     scheduleDismiss(view, dismissDelayMillis)
                 }
             }.onFailure {
-                Log.w(TAG, "Failed to show incoming call overlay", it)
+                Diagnostics.recordError("overlay failed", it)
+                Log.w(TAG, "Failed to show incoming call overlay")
             }
         }
     }
@@ -498,20 +507,21 @@ class IncomingCallOverlay(
         } ?: LocationOverlayStyle.CARD
     }
 
-    private fun removeCurrentView() {
+    private fun removeCurrentView(): Boolean {
         dismissRunnable?.let(mainHandler::removeCallbacks)
         dismissRunnable = null
-        val view = currentView ?: return
-        runCatching {
+        val view = currentView ?: return false
+        val removal = runCatching {
             windowManager.removeView(view)
         }.onFailure {
-            Log.w(TAG, "Failed to remove incoming call overlay", it)
+            Diagnostics.recordError("overlay removal", it)
         }
         currentView = null
         currentCallSession = null
         currentParams = null
         currentLifecycleOwner?.moveToDestroyed()
         currentLifecycleOwner = null
+        return removal.isSuccess
     }
 
     private fun dp(value: Int): Int {

@@ -19,6 +19,11 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.viewModels
+import androidx.lifecycle.viewmodel.initializer
+import androidx.lifecycle.viewmodel.viewModelFactory
+import org.koin.android.ext.android.get
+import vip.mystery0.pixel.telo.ui.screen.DiagnosticReportScreen
+import vip.mystery0.pixel.telo.viewmodel.DiagnosticReportViewModel
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
@@ -96,6 +101,9 @@ import vip.mystery0.pixel.telo.viewmodel.LocalNumberLabelsViewModel
 import vip.mystery0.pixel.telo.viewmodel.SettingViewModel
 
 class MainActivity : ComponentActivity() {
+    private val diagnosticViewModel by viewModels<DiagnosticReportViewModel> {
+        viewModelFactory { initializer { DiagnosticReportViewModel(this@MainActivity.get()) } }
+    }
     private val developerSupportViewModel: DeveloperSupportViewModel by viewModels()
     private val engagementPromptViewModel: EngagementPromptViewModel by viewModels()
     private val engagementRepository: EngagementPromptRepository by inject()
@@ -149,6 +157,7 @@ class MainActivity : ComponentActivity() {
                 var showRecordsMenu by remember { mutableStateOf(false) }
                 var showLocalNumberLabelsScreen by rememberSaveable { mutableStateOf(false) }
                 var showMyReportsScreen by rememberSaveable { mutableStateOf(false) }
+                var showDiagnostics by rememberSaveable { mutableStateOf(false) }
                 var showDeveloperSupportScreen by rememberSaveable { mutableStateOf(false) }
                 var showInterceptGuideScreen by rememberSaveable { mutableStateOf(false) }
                 var interceptGuidePresetName by rememberSaveable {
@@ -221,6 +230,7 @@ class MainActivity : ComponentActivity() {
                 }
 
                 val page = when {
+                    showDiagnostics -> AppPage.DIAGNOSTICS
                     showDeveloperSupportScreen -> AppPage.DEVELOPER_SUPPORT
                     showInterceptGuideScreen -> AppPage.INTERCEPT_GUIDE
                     showPairingScreen -> AppPage.PAIRING
@@ -240,7 +250,7 @@ class MainActivity : ComponentActivity() {
                 }
                 val backTarget = when (page) {
                     AppPage.MAIN -> if (destination.category != null) NavigationPage(AppPage.MAIN, null) else null
-                    AppPage.MY_REPORTS, AppPage.LOCAL_LABELS, AppPage.DEVELOPER_SUPPORT, AppPage.INTERCEPT_GUIDE -> NavigationPage(AppPage.MAIN, returnCategory)
+                    AppPage.DIAGNOSTICS, AppPage.MY_REPORTS, AppPage.LOCAL_LABELS, AppPage.DEVELOPER_SUPPORT, AppPage.INTERCEPT_GUIDE -> NavigationPage(AppPage.MAIN, returnCategory)
                     AppPage.SELF_HOSTED -> if (!settingViewModel.selfHostedValidationInProgress) {
                         NavigationPage(AppPage.MAIN, SettingsCategory.ONLINE_QUERY)
                     } else null
@@ -248,6 +258,7 @@ class MainActivity : ComponentActivity() {
                 }
                 val backAction: (() -> Unit)? = when (page) {
                     AppPage.MAIN -> if (destination.category != null) ({ settingsCategory = null }) else null
+                    AppPage.DIAGNOSTICS -> ({ showDiagnostics = false })
                     AppPage.DEVELOPER_SUPPORT -> ({ showDeveloperSupportScreen = false })
                     AppPage.INTERCEPT_GUIDE -> ({ showInterceptGuideScreen = false })
                     AppPage.MY_REPORTS -> ({ showMyReportsScreen = false })
@@ -293,7 +304,9 @@ class MainActivity : ComponentActivity() {
                                         title = {
                                             Text(
                                                 stringResource(
-                                                    if (displayedPage == AppPage.DEVELOPER_SUPPORT) {
+                                                    if (displayedPage == AppPage.DIAGNOSTICS) {
+                                                        R.string.diag_title
+                                                    } else if (displayedPage == AppPage.DEVELOPER_SUPPORT) {
                                                             R.string.support_developer
                                                         } else if (displayedPage == AppPage.INTERCEPT_GUIDE) {
                                                         R.string.title_intercept_flow_guide
@@ -313,7 +326,12 @@ class MainActivity : ComponentActivity() {
                                             )
                                         },
                                         navigationIcon = {
-                                            if (displayedPage == AppPage.DEVELOPER_SUPPORT) {
+                                            if (displayedPage == AppPage.DIAGNOSTICS) {
+                                                IconButton(onClick = { showDiagnostics = false }) {
+                                                    Icon(Icons.AutoMirrored.Filled.ArrowBack,
+                                                        contentDescription = stringResource(R.string.action_back))
+                                                }
+                                            } else if (displayedPage == AppPage.DEVELOPER_SUPPORT) {
                                                 IconButton(onClick = { showDeveloperSupportScreen = false }) {
                                                     Icon(Icons.AutoMirrored.Filled.ArrowBack,
                                                         contentDescription = stringResource(R.string.action_back))
@@ -398,7 +416,9 @@ class MainActivity : ComponentActivity() {
                                         .consumeWindowInsets(innerPadding)
                                         .fillMaxSize(),
                                 ) {
-                                    if (displayedPage == AppPage.DEVELOPER_SUPPORT) {
+                                    if (displayedPage == AppPage.DIAGNOSTICS) {
+                                        DiagnosticReportScreen(diagnosticViewModel)
+                                    } else if (displayedPage == AppPage.DEVELOPER_SUPPORT) {
                                         DeveloperSupportScreen(viewModel = developerSupportViewModel)
                                     } else if (displayedPage == AppPage.INTERCEPT_GUIDE) {
                                         val preset = InterceptDemoPreset.entries.firstOrNull {
@@ -467,6 +487,7 @@ class MainActivity : ComponentActivity() {
                                             onNavigateToCategory = { settingsCategory = it },
                                             onNavigateToMyReports = ::openMyReports,
                                             onNavigateToDeveloperSupport = ::openDeveloperSupport,
+                                            onNavigateToDiagnostics = { showDiagnostics = true },
                                             onNavigateToInterceptGuide = { openInterceptGuide() },
                                             onNavigateToLocalNumberLabels = { showLocalNumberLabelsScreen = true },
                                         )
@@ -593,6 +614,7 @@ class MainActivity : ComponentActivity() {
                                                             onNavigateToCategory = { category -> settingsCategory = category },
                                                             onNavigateToMyReports = ::openMyReports,
                                                             onNavigateToDeveloperSupport = ::openDeveloperSupport,
+                                                            onNavigateToDiagnostics = { showDiagnostics = true },
                                                             onNavigateToInterceptGuide = { openInterceptGuide() },
                                                             onNavigateToLocalNumberLabels = {
                                                                 showLocalNumberLabelsScreen = true
@@ -658,6 +680,7 @@ enum class AppDestinations(val titleResId: Int, val labelResId: Int, val icon: I
 /** 底部 Tab 的切换交给 Pager；这里只描述覆盖其上的二级页面层级。 */
 private enum class AppPage(val depth: Int) {
     MAIN(0),
+    DIAGNOSTICS(2),
     DEVELOPER_SUPPORT(2),
     INTERCEPT_GUIDE(2),
     MY_REPORTS(2),

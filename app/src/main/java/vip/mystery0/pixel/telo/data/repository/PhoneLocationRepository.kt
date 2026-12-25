@@ -1,5 +1,6 @@
 package vip.mystery0.pixel.telo.data.repository
 
+import vip.mystery0.pixel.telo.data.diagnostics.DiagnosticLogStore as Diagnostics
 import android.content.Context
 import android.database.DatabaseErrorHandler
 import android.database.sqlite.SQLiteDatabase
@@ -82,6 +83,7 @@ class PhoneLocationRepository(
     init {
         repositoryScope.launch {
             refreshDatabaseState()
+            Diagnostics.recordInfo("location init ready=${isDatabaseReady.value}")
         }
     }
 
@@ -192,6 +194,7 @@ class PhoneLocationRepository(
         } catch (exception: CancellationException) {
             throw exception
         } catch (e: Exception) {
+            Diagnostics.recordError("location validation", e)
             Log.w(TAG, "Failed to inspect offline location database: category=${e.javaClass.simpleName}")
             DatabaseState()
         }
@@ -249,11 +252,13 @@ class PhoneLocationRepository(
                     val verified = readDatabaseStateLocked()
                     check(verified.ready && verified.version == expectedVersion) { "Installed location database unreadable" }
                     publishDatabaseState(verified)
+                    Diagnostics.recordInfo("location update success")
                 }
                 true
             } catch (exception: CancellationException) {
                 throw exception
             } catch (e: Exception) {
+                Diagnostics.recordError("location update", e)
                 Log.w(TAG, "Offline location database update failed: category=${e.javaClass.simpleName}")
                 false
             } finally {

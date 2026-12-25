@@ -1,5 +1,6 @@
 package vip.mystery0.pixel.telo.data.repository
 
+import vip.mystery0.pixel.telo.data.diagnostics.DiagnosticLogStore as Diagnostics
 import android.content.Context
 import android.database.DatabaseErrorHandler
 import android.database.sqlite.SQLiteDatabase
@@ -67,7 +68,10 @@ class SyncRepository(
     val isDatabaseReady = _isDatabaseReady.asStateFlow()
 
     init {
-        repositoryScope.launch { refreshDatabaseState() }
+        repositoryScope.launch {
+            refreshDatabaseState()
+            Diagnostics.recordInfo("mast init ready=${isDatabaseReady.value}")
+        }
     }
 
     suspend fun lookupSpamNumber(phoneNumber: String): SpamNumberEntity? = withContext(Dispatchers.IO) {
@@ -143,7 +147,8 @@ class SyncRepository(
             )
         } catch (exception: CancellationException) {
             throw exception
-        } catch (_: Exception) {
+        } catch (e: Exception) {
+            Diagnostics.recordError("mast validation", e)
             invalidateDatabaseLocked()
             Log.w(TAG, "Local database validation failed")
             DatabaseState()
@@ -202,6 +207,7 @@ class SyncRepository(
                     // rename 成功才切换状态；候选已通过 Room schema、非空数据和完整性校验。
                     _versionFlow.value = state.version
                     _isDatabaseReady.value = true
+                    Diagnostics.recordInfo("mast update success")
                 }
                 onProgress(100)
                 true
@@ -209,6 +215,7 @@ class SyncRepository(
                 throw exception
             } catch (exception: Exception) {
                 // 不输出异常正文，网络异常可能包含带签名参数的完整下载地址。
+                Diagnostics.recordError("mast update", exception)
                 Log.w(TAG, "Database update failed: category=${exception.javaClass.simpleName}")
                 false
             } finally {

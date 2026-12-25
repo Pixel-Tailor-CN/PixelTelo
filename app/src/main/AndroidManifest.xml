@@ -48,6 +48,12 @@
             </intent-filter>
         </activity>
 
+        <activity
+            android:name=".ui.activity.ErrorReportActivity"
+            android:exported="false"
+            android:process=":crash"
+            android:theme="@style/Theme.PixelTelo" />
+
         <service
             android:name=".service.TeloCallScreeningService"
             android:exported="true"

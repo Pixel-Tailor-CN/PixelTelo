@@ -1,6 +1,6 @@
 # Pixel Telo Privacy Policy
 
-**Updated: December 7, 2026**
+**Updated: December 25, 2026**
 
 This policy describes the current Pixel Telo client. Contact checks, local rules, and policy gates run locally first. Real-time lookup, official offline synchronization, quality feedback, and community reports have separate purposes.
 
@@ -11,9 +11,9 @@ This policy describes the current Pixel Telo client. Contact checks, local rules
 | `READ_CONTACTS` | Check whether a number is a local contact and allow it first; resolve contact names for loaded call records; support Directory integration |
 | `WRITE_CONTACTS` | Meet the system permission requirement for forwarding Directory queries; the app does not directly create, edit, or delete contacts |
 | `READ_CALL_LOG` | Meet the Directory lookup forwarding requirement when targeting Android API 37 or later; the app does not batch-read the system call log |
-| `READ_PHONE_STATE` | Observe call connection and end for optional vibration, overlay dismissal, and post-call feedback reminders |
+| `READ_PHONE_STATE` | Observe call connection and end for optional vibration, overlay dismissal, and post-call feedback reminders. Manual diagnostics read only the active SIM count if already authorized |
 | `VIBRATE` | Provide optional connection and hang-up vibration |
-| `INTERNET` | Real-time lookup, offline database checks and downloads, user-submitted quality feedback, community report management, and public support configuration and QR images when the support page is opened |
+| `INTERNET` | Real-time lookup, offline database checks and downloads, manual diagnostic uploads, user-submitted quality feedback, community report management, and public support configuration and QR images when the support page is opened |
 | `POST_NOTIFICATIONS` | Notify about offline updates and post-call quality feedback; automatic update checks require notification permission |
 | `SYSTEM_ALERT_WINDOW` | Show an optional call overlay only after explicit enablement and permission; disabled by default |
 | `CAMERA` | Decode a self-hosted pairing QR code locally when requested; release the camera when the scanner is paused or closed |
@@ -32,9 +32,17 @@ System screening and Directory callbacks supply numbers. Outgoing calls can also
 - **Self-hosted configuration:** Service address, TLS mode, SPKI pin, instance identity, and verification state. Tokens are encrypted using Android Keystore AES-GCM, stored separately, and excluded from system backup and device transfer.
 - **Community management identity:** A randomly generated 32-byte installation identity stored in a no-backup directory. This is not an IMEI, Android ID, or hardware identifier. Possession grants management access to its reports, so it must be protected as a credential.
 
+- **Local diagnostics**. Private storage retains up to three 1 MiB redacted event logs, five crash logs and ten upload records with the feedback code, source, dates, exception type and redacted note. A foreground crash opens a separate report screen. Background crashes are recorded locally without opening a screen. You can include or dismiss the latest pending crash on the diagnostics page. Dismissal removes the reminder and excludes that crash from the upload. System backup, device transfers and manual backups exclude diagnostics.
+
 Temporary downloads are stored in app-private storage for verification and database replacement. Logs do not include complete phone numbers, tokens, complete self-hosted addresses, pins, or request/response bodies.
 
 ## 3. Network transmissions
+
+### Manual diagnostic uploads
+
+Only tapping Upload in Settings → About → Upload diagnostic logs or on the foreground crash screen sends a report to the official Pixel Telo service for troubleshooting. The destination remains the same in offline and self-hosted modes. Reports include the app version, device model, ROM build fingerprint, roles and permissions, background restrictions, recent process exit reasons, settings, database versions and counts, redacted events, a redacted log summary across the app’s processes, any selected crash trace and your optional note. The collector excludes phone numbers, contact names, local label content, self-hosted addresses and credentials, community installation identity and request or response bodies. Please keep personal information out of your note.
+
+The server returns a feedback code and expiration date and periodically deletes reports. Clearing local data does not delete an uploaded report early.
 
 ### Real-time lookup
 
@@ -78,7 +86,7 @@ Users can disable network lookup and optional display/notification features, and
 
 ## 5. Data collection the app does not perform
 
-The app does not read hardware identifiers, record calls, obtain device location, upload the address book or complete system call history, upload usage analytics, or automatically upload crash diagnostics. The random community identity and user-requested feedback/reports are the separate data processing described above.
+The app does not read hardware identifiers, record calls, obtain device location, or upload the address book or complete system call history. It does not silently upload usage analytics or crash diagnostics. Redacted reports are sent only when you tap Upload. The random community identity and user-requested feedback/reports are the separate data processing described above.
 
 ## 6. Children, changes, and contact
 
